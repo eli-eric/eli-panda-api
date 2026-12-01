@@ -6,26 +6,28 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/rs/zerolog"
+
+	"panda/mcp/internal/toolset"
 )
-
-// KnownToolsets lists every toolset name the server accepts. Orders and
-// publications have no tools yet (see BSD-17), but are valid names so they can
-// be switched on later without a config change in format.
-var KnownToolsets = []string{"search", "systems", "catalogue", "locations", "codebooks", "orders", "publications"}
-
-// DefaultToolsets are enabled when PANDA_MCP_TOOLSETS is not set.
-var DefaultToolsets = []string{"search", "systems", "catalogue", "locations", "codebooks"}
 
 const (
 	defaultPort       = 50010
 	defaultAPITimeout = 10 * time.Second
+
+	// profilePrefix starts the variables that narrow the toolsets for one AI
+	// client, e.g. PANDA_MCP_PROFILE_CHATGPT=search,systems.
+	profilePrefix = "PANDA_MCP_PROFILE_"
 )
+
+// clientNamePattern matches client names, the same rule the PANDA API applies.
+var clientNamePattern = regexp.MustCompile(`^[a-z0-9-]{1,32}$`)
 
 // Config holds the validated settings of the service.
 type Config struct {
@@ -38,24 +40,31 @@ type Config struct {
 	APIURL *url.URL
 	// APITimeout limits every call to the PANDA REST API.
 	APITimeout time.Duration
-	// Toolsets are the enabled toolset names, in a stable order.
+	// Toolsets are the enabled toolset names, sorted.
 	Toolsets []string
+	// ClientProfiles maps an AI client name to the toolsets that client may
+	// use. Clients without a profile get all enabled toolsets.
+	ClientProfiles map[string][]string
 	// LogLevel is the minimum level written to the log.
 	LogLevel zerolog.Level
 }
 
 // Load reads the configuration from the process environment.
 func Load() (*Config, error) {
-	return FromLookup(os.LookupEnv)
+	env := map[string]string{}
+	for _, entry := range os.Environ() {
+		if key, value, ok := strings.Cut(entry, "="); ok {
+			env[key] = value
+		}
+	}
+	return FromEnv(env)
 }
 
-// FromLookup reads the configuration through lookup, which has the signature
-// of os.LookupEnv. It reports every invalid value at once, so an operator can
-// fix the whole environment in one go.
-func FromLookup(lookup func(string) (string, bool)) (*Config, error) {
+// FromEnv reads the configuration from env. It reports every invalid value at
+// once, so an operator can fix the whole environment in one go.
+func FromEnv(env map[string]string) (*Config, error) {
 	get := func(key string) string {
-		value, _ := lookup(key)
-		return strings.TrimSpace(value)
+		return strings.TrimSpace(env[key])
 	}
 
 	var errs []error
@@ -99,15 +108,19 @@ func FromLookup(lookup func(string) (string, bool)) (*Config, error) {
 		}
 	}
 
-	if raw, set := lookup("PANDA_MCP_TOOLSETS"); set {
+	if raw, set := env["PANDA_MCP_TOOLSETS"]; set {
 		toolsets, err := parseToolsets(raw)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("PANDA_MCP_TOOLSETS: %w", err))
 		}
 		cfg.Toolsets = toolsets
 	} else {
-		cfg.Toolsets = slices.Clone(DefaultToolsets)
+		cfg.Toolsets = slices.Sorted(slices.Values(toolset.Default))
 	}
+
+	profiles, profileErrs := parseProfiles(env)
+	cfg.ClientProfiles = profiles
+	errs = append(errs, profileErrs...)
 
 	cfg.LogLevel = zerolog.InfoLevel
 	if raw := get("PANDA_MCP_LOG_LEVEL"); raw != "" {
@@ -146,15 +159,15 @@ func parseHTTPURL(raw string) (*url.URL, error) {
 }
 
 // parseToolsets splits a comma-separated list. An empty value means no
-// toolsets at all, which leaves the server running with no tools.
+// toolsets at all.
 func parseToolsets(raw string) ([]string, error) {
 	var toolsets, unknown []string
-	for _, name := range strings.Split(raw, ",") {
+	for name := range strings.SplitSeq(raw, ",") {
 		name = strings.ToLower(strings.TrimSpace(name))
 		switch {
 		case name == "":
 			continue
-		case !slices.Contains(KnownToolsets, name):
+		case !slices.Contains(toolset.All, name):
 			unknown = append(unknown, name)
 		case !slices.Contains(toolsets, name):
 			toolsets = append(toolsets, name)
@@ -162,8 +175,43 @@ func parseToolsets(raw string) ([]string, error) {
 	}
 	if len(unknown) > 0 {
 		return nil, fmt.Errorf("unknown toolset(s) %s; known: %s",
-			strings.Join(unknown, ", "), strings.Join(KnownToolsets, ", "))
+			strings.Join(unknown, ", "), strings.Join(toolset.All, ", "))
 	}
 	slices.Sort(toolsets)
 	return toolsets, nil
+}
+
+// parseProfiles reads PANDA_MCP_PROFILE_<CLIENT> variables. The client name
+// is the suffix in lower case with underscores turned into hyphens, so
+// PANDA_MCP_PROFILE_CHATGPT configures client "chatgpt". An empty value
+// gives that client no tools.
+func parseProfiles(env map[string]string) (map[string][]string, []error) {
+	profiles := map[string][]string{}
+	var errs []error
+
+	keys := slices.Sorted(func(yield func(string) bool) {
+		for key := range env {
+			if strings.HasPrefix(key, profilePrefix) && !yield(key) {
+				return
+			}
+		}
+	})
+
+	for _, key := range keys {
+		client := strings.ToLower(strings.ReplaceAll(strings.TrimPrefix(key, profilePrefix), "_", "-"))
+		if !clientNamePattern.MatchString(client) {
+			errs = append(errs, fmt.Errorf("%s: client name %q must be 1-32 letters, digits or underscores", key, client))
+			continue
+		}
+		toolsets, err := parseToolsets(env[key])
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", key, err))
+			continue
+		}
+		if toolsets == nil {
+			toolsets = []string{} // logs as [] rather than null: the client gets nothing
+		}
+		profiles[client] = toolsets
+	}
+	return profiles, errs
 }
