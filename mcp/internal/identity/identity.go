@@ -13,6 +13,9 @@ type Identity struct {
 	// Client names the AI client the user works in, e.g. "claude" or
 	// "chatgpt". Empty when unknown.
 	Client string
+	// APIToken is the PANDA access token tools use to call the API as this
+	// user. Never log it.
+	APIToken string
 }
 
 type contextKey struct{}
