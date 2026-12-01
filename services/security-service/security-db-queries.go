@@ -145,3 +145,31 @@ func GetContactPersonRolesAutocompleteCodebookQuery(searchText string, limit int
 	result.Parameters["limit"] = limit
 	return result
 }
+
+// UserForMCPTokenQuery finds users by email, ignoring case, the same way the
+// web login matches Entra ID users. It returns one row per matching user, so
+// the caller can refuse duplicate accounts instead of picking one.
+func UserForMCPTokenQuery(email string) (result helpers.DatabaseQuery) {
+	result.Query = `
+	MATCH (u:User)
+	WHERE toLower(u.email) = $email
+	OPTIONAL MATCH (u)-[:HAS_ROLE]->(r:Role)
+	OPTIONAL MATCH (u)-[:BELONGS_TO_FACILITY]->(f:Facility)
+	WITH u, collect(DISTINCT r.code) AS roles, head(collect(DISTINCT f)) AS f
+	RETURN {
+		uid: u.uid,
+		username: u.username,
+		email: u.email,
+		firstName: u.firstName,
+		lastName: u.lastName,
+		isEnabled: coalesce(u.isEnabled, false),
+		facility: f.name,
+		facilityCode: f.code,
+		roles: roles
+	} AS user`
+	result.ReturnAlias = "user"
+	result.Parameters = map[string]interface{}{
+		"email": strings.ToLower(strings.TrimSpace(email)),
+	}
+	return result
+}
