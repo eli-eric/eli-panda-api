@@ -39,6 +39,29 @@ services:
     ports:
       - "50000:50000"
     platform: linux/amd64
+  panda-dev-mcp:
+    container_name: panda-dev-mcp
+    restart: unless-stopped
+    healthcheck:
+      test: wget -q -O /dev/null http://localhost:50010/healthz || exit 1
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 3s
+    depends_on:
+      panda-dev-api:
+        condition: service_healthy
+    environment:
+      - PANDA_MCP_PORT=50010
+      - PANDA_MCP_PUBLIC_URL=http://localhost:50010
+      - PANDA_API_URL=http://panda-dev-api:50000
+    build:
+      context: ./mcp
+      dockerfile: Dockerfile
+    networks:
+      - panda-dev-net
+    ports:
+      - "50010:50010"
   panda-dev-neo4j:
     container_name: panda-dev-neo4j
     image: neo4j:4.4.15@sha256:acf0ba298d912f3dc1649e482866368a816a3a38b21b59c68834c6da39493497
