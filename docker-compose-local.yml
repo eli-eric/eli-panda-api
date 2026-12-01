@@ -10,7 +10,7 @@ services:
     container_name: panda-dev-api
     restart: unless-stopped
     healthcheck:
-      test: wget http://localhost:50000/ || exit 1
+      test: wget -q -O /dev/null http://localhost:50000/ || exit 1
       interval: 1s
       timeout: 10s
       retries: 20
