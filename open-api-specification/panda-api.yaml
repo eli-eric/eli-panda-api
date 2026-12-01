@@ -636,6 +636,33 @@ definitions:
       uid:
         type: string
     type: object
+  models.MCPTokenRequest:
+    properties:
+      client:
+        description: Client is the MCP client the user works in, e.g. "claude" or
+          "chatgpt".
+        example: claude
+        type: string
+      email:
+        description: Email of the signed-in user, taken from the verified Entra token.
+        example: user@eli-laser.eu
+        type: string
+    type: object
+  models.MCPTokenResponse:
+    properties:
+      accessToken:
+        type: string
+      expiresAt:
+        type: string
+      facilityCode:
+        type: string
+      roles:
+        items:
+          type: string
+        type: array
+      uid:
+        type: string
+    type: object
   models.MiniImageLinks:
     properties:
       name:
@@ -2242,6 +2269,42 @@ paths:
       security:
       - BearerAuth: []
       summary: Invalidate user status cache
+      tags:
+      - Security
+  /v1/auth/mcp/token:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Service-to-service endpoint for panda-mcp (Jira BSD-19). panda-mcp has already verified the user's Entra ID sign-in; it sends the user's email and receives a PANDA access token valid for 15 minutes with the user's current roles.
+        Authenticate with the shared service secret as a bearer token (`Authorization: Bearer <API_MCP_SERVICE_SECRET>`); user tokens are not accepted. The endpoint exists only when API_MCP_SERVICE_SECRET is configured. Unknown users are not created.
+      parameters:
+      - description: Email of the signed-in user and the MCP client name
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/models.MCPTokenRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.MCPTokenResponse'
+        "400":
+          description: Invalid request
+        "401":
+          description: Missing or wrong service secret
+        "403":
+          description: The account is disabled or has no roles
+        "404":
+          description: No PANDA account uses this email address
+        "409":
+          description: More than one PANDA account uses this email address
+        "500":
+          description: Internal server error
+      summary: Issue a short-lived PANDA token for the MCP server
       tags:
       - Security
   /v1/authenticate:

@@ -91,6 +91,15 @@ string literals.
 TTL `AUTH_USER_STATUS_CACHE_TTL_SECONDS` to avoid hitting the DB on every authenticated
 request.
 
+**MCP token exchange (service-to-service).** `POST /v1/auth/mcp/token` issues a 15-minute
+PANDA JWT for a user who signed in to Claude/ChatGPT through panda-mcp (Jira BSD-19). It
+is protected by `middlewares.RequireServiceSecret` (`Authorization: Bearer
+<API_MCP_SERVICE_SECRET>`), not by user JWTs, and is registered only when that secret is
+set (≥ 32 chars). Tokens carry the user's current roles plus `via: "mcp"` and `client`
+claims; users are matched by email and never auto-created. Code:
+`services/security-service/security-mcp-token.go`. Keep this endpoint unreachable from
+the internet.
+
 ### Helpers worth knowing
 
 - `helpers/database.go` — `NewNeo4jSession`, `DatabaseQuery` struct, generic readers
@@ -123,6 +132,7 @@ Copy `example.env` → `.env`. Key vars:
 - `API_PORT` — HTTP port (default `50000`)
 - `BCRYPT_SALT_ROUNDS` — password hash cost
 - `AUTH_USER_STATUS_CACHE_TTL_SECONDS` — UserStatusValidator cache TTL
+- `API_MCP_SERVICE_SECRET` — shared secret for panda-mcp's token exchange; empty = endpoint off
 - `NEO4J_HOST` / `NEO4J_PORT` / `NEO4J_USER` / `NEO4J_PASSWORD` / `NEO4J_SCHEMA` (e.g. `bolt://`)
 - `API_INTEGRATION_B_OKBASE_*` — OKBase HR system (employees sync)
 - `API_INTEGRATION_B_WOS_STARTER_*` — Web of Science (publications import)

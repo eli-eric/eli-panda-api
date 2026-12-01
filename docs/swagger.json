@@ -80,6 +80,58 @@
                 }
             }
         },
+        "/v1/auth/mcp/token": {
+            "post": {
+                "description": "Service-to-service endpoint for panda-mcp (Jira BSD-19). panda-mcp has already verified the user's Entra ID sign-in; it sends the user's email and receives a PANDA access token valid for 15 minutes with the user's current roles.\nAuthenticate with the shared service secret as a bearer token (`Authorization: Bearer \u003cAPI_MCP_SERVICE_SECRET\u003e`); user tokens are not accepted. The endpoint exists only when API_MCP_SERVICE_SECRET is configured. Unknown users are not created.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Security"
+                ],
+                "summary": "Issue a short-lived PANDA token for the MCP server",
+                "parameters": [
+                    {
+                        "description": "Email of the signed-in user and the MCP client name",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/models.MCPTokenRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/models.MCPTokenResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request"
+                    },
+                    "401": {
+                        "description": "Missing or wrong service secret"
+                    },
+                    "403": {
+                        "description": "The account is disabled or has no roles"
+                    },
+                    "404": {
+                        "description": "No PANDA account uses this email address"
+                    },
+                    "409": {
+                        "description": "More than one PANDA account uses this email address"
+                    },
+                    "500": {
+                        "description": "Internal server error"
+                    }
+                }
+            }
+        },
         "/v1/authenticate": {
             "post": {
                 "description": "Authenticates user using username and password and returns user info with access token.",
@@ -8496,6 +8548,44 @@
                 },
                 "statusColor": {
                     "type": "string"
+                },
+                "uid": {
+                    "type": "string"
+                }
+            }
+        },
+        "models.MCPTokenRequest": {
+            "type": "object",
+            "properties": {
+                "client": {
+                    "description": "Client is the MCP client the user works in, e.g. \"claude\" or \"chatgpt\".",
+                    "type": "string",
+                    "example": "claude"
+                },
+                "email": {
+                    "description": "Email of the signed-in user, taken from the verified Entra token.",
+                    "type": "string",
+                    "example": "user@eli-laser.eu"
+                }
+            }
+        },
+        "models.MCPTokenResponse": {
+            "type": "object",
+            "properties": {
+                "accessToken": {
+                    "type": "string"
+                },
+                "expiresAt": {
+                    "type": "string"
+                },
+                "facilityCode": {
+                    "type": "string"
+                },
+                "roles": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "uid": {
                     "type": "string"
