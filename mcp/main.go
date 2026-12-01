@@ -56,7 +56,7 @@ func run() error {
 
 	// The policy checks every tool definition; a tool that isn't read-only or
 	// doesn't declare its PANDA role stops the service here.
-	policy, err := toolset.NewPolicy(tools.Catalog(api), cfg.Toolsets, cfg.ClientProfiles)
+	policy, err := toolset.NewPolicy(tools.Catalog(tools.Deps{API: api, WebURL: cfg.WebURL, Logger: logger}), cfg.Toolsets, cfg.ClientProfiles)
 	if err != nil {
 		return fmt.Errorf("invalid tool definitions:\n%w", err)
 	}
