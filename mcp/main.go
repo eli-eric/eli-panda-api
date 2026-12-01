@@ -15,6 +15,7 @@ import (
 	"github.com/joho/godotenv"
 	"github.com/rs/zerolog"
 
+	"panda/mcp/internal/auth"
 	"panda/mcp/internal/config"
 	"panda/mcp/internal/pandaapi"
 	"panda/mcp/internal/server"
@@ -60,13 +61,33 @@ func run() error {
 		return fmt.Errorf("invalid tool definitions:\n%w", err)
 	}
 
+	// Until Entra sign-in (BSD-19) exists, the only way to sign in is the
+	// local-only dev sign-in. Without it, callers have no identity and see no
+	// tools.
+	var authenticate func(http.Handler) http.Handler
+	if cfg.DevToken != "" {
+		ctx, cancel := context.WithTimeout(context.Background(), cfg.APITimeout)
+		id, err := auth.ResolveDevIdentity(ctx, api, cfg.DevToken, cfg.DevClient)
+		cancel()
+		if err != nil {
+			return fmt.Errorf("dev sign-in: %w", err)
+		}
+		logger.Warn().
+			Str("user_uid", id.UserUID).
+			Strs("roles", id.Roles).
+			Str("client", id.Client).
+			Msg("DEV SIGN-IN ACTIVE: every request acts as this PANDA user. Listening on 127.0.0.1 only. Never use this on a server.")
+		authenticate = auth.DevSignIn(id)
+	}
+
 	srv := &http.Server{
-		Addr: fmt.Sprintf(":%d", cfg.Port),
+		Addr: cfg.ListenAddress(),
 		Handler: server.NewHandler(server.Options{
-			Version: version,
-			API:     api,
-			Logger:  logger,
-			Policy:  policy,
+			Version:      version,
+			API:          api,
+			Logger:       logger,
+			Policy:       policy,
+			Authenticate: authenticate,
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
@@ -81,7 +102,7 @@ func run() error {
 	go func() {
 		logger.Info().
 			Str("version", version).
-			Int("port", cfg.Port).
+			Str("listen_address", cfg.ListenAddress()).
 			Str("public_url", cfg.PublicURL.String()).
 			Str("api_url", cfg.APIURL.String()).
 			Strs("toolsets", cfg.Toolsets).

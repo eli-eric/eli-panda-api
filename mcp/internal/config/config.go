@@ -4,6 +4,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"os"
 	"regexp"
@@ -47,6 +48,22 @@ type Config struct {
 	ClientProfiles map[string][]string
 	// LogLevel is the minimum level written to the log.
 	LogLevel zerolog.Level
+
+	// DevToken turns on the local-only development sign-in (BSD-32): every
+	// request acts as the PANDA user this token belongs to. Never log it.
+	DevToken string
+	// DevClient is the client name used with the dev sign-in.
+	DevClient string
+}
+
+// ListenAddress is the address the HTTP server binds to. With a dev token it
+// is loopback only, so the dev sign-in can't be reached from other machines
+// (or from outside a container).
+func (c *Config) ListenAddress() string {
+	if c.DevToken != "" {
+		return fmt.Sprintf("127.0.0.1:%d", c.Port)
+	}
+	return fmt.Sprintf(":%d", c.Port)
 }
 
 // Load reads the configuration from the process environment.
@@ -132,10 +149,31 @@ func FromEnv(env map[string]string) (*Config, error) {
 		}
 	}
 
+	cfg.DevToken = get("PANDA_MCP_DEV_TOKEN")
+	cfg.DevClient = "dev"
+	if raw := get("PANDA_MCP_DEV_CLIENT"); raw != "" {
+		cfg.DevClient = strings.ToLower(raw)
+		if !clientNamePattern.MatchString(cfg.DevClient) {
+			errs = append(errs, fmt.Errorf("PANDA_MCP_DEV_CLIENT: %q must be 1-32 lower-case letters, digits or hyphens", raw))
+		}
+	}
+	if cfg.DevToken != "" && cfg.PublicURL != nil && !isLocalhost(cfg.PublicURL.Hostname()) {
+		errs = append(errs, fmt.Errorf("PANDA_MCP_DEV_TOKEN is for local development only, "+
+			"but PANDA_MCP_PUBLIC_URL %q is not a localhost address", cfg.PublicURL))
+	}
+
 	if err := errors.Join(errs...); err != nil {
 		return nil, err
 	}
 	return cfg, nil
+}
+
+func isLocalhost(host string) bool {
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 // parseHTTPURL accepts an absolute http or https URL without query or
