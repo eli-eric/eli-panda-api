@@ -3,8 +3,8 @@
 MCP server that lets Claude and ChatGPT read PANDA data as the signed-in user.
 Jira epic: [BSD-17](https://eli-eric.atlassian.net/browse/BSD-17).
 
-> **Status: work in progress.** Systems, locations and codebooks tools are
-> in; search and catalogue follow. No Entra sign-in yet
+> **Status: work in progress.** Systems, catalogue, locations and codebooks
+> tools are in; cross-PANDA search and fetch follow. No Entra sign-in yet
 > ([BSD-19](https://eli-eric.atlassian.net/browse/BSD-19)); for development
 > there is a [local-only dev sign-in](#local-dev-sign-in). Run it only locally
 > until Entra sign-in lands.
@@ -21,12 +21,17 @@ All tools are read-only and call the PANDA API as the signed-in user.
 | | `system_history` | Changes, newest first, optionally since a date | `systems-view` |
 | | `system_relationships` | Linked systems, incoming and outgoing | `systems-view` |
 | | `system_spare_parts` | Spare parts, what the system is a spare for, coverage | `systems-view` |
+| `catalogue` | `catalogue_items_search` | Find catalogue items by text (incl. supplier and property values), category with subcategories, or supplier; paged | `catalogue-view`, `catalogue-edit` or `catalogue-category-edit` |
+| | `catalogue_item_get` | One item: category, supplier, manufacturer link, technical properties | same |
+| | `catalogue_item_statistics` | How many pieces exist per facility: in systems, spare, in stock, … | `catalogue-view` |
+| | `catalogue_categories` | Categories with their full path and UID, optional search | `catalogue-view`, `catalogue-edit` or `catalogue-category-edit` |
 | `locations` | `zones_list` | Zones with code, parent zone and the system tree they belong to | `zones-view` |
 | | `room_card_get` | A room's status, operational state and purity class, by location code | `room-cards-view` |
 | `codebooks` | `codebook_values` | Values of an allowed codebook (system types, zones, locations with building and floor, …) with UIDs for filters | a view or edit role of systems, catalogue, orders or publications |
 
-Tools return whitelisted fields only. Prices, currencies, order numbers and
-item notes that the API includes are never decoded, let alone passed on.
+Tools return whitelisted fields only. Prices, currencies, order numbers, item
+notes, images and who last changed a record are never decoded, let alone
+passed on.
 `codebook_values` reads only the codebooks in `PANDA_MCP_CODEBOOKS`; the
 codebooks of people (`EMPLOYEE`, `USER`, `PROCUREMENTER`) can't be enabled.
 
