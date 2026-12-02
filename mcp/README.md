@@ -3,8 +3,8 @@
 MCP server that lets Claude and ChatGPT read PANDA data as the signed-in user.
 Jira epic: [BSD-17](https://eli-eric.atlassian.net/browse/BSD-17).
 
-> **Status: work in progress.** Systems tools are in; search, catalogue,
-> locations and codebooks follow. No Entra sign-in yet
+> **Status: work in progress.** Systems, locations and codebooks tools are
+> in; search and catalogue follow. No Entra sign-in yet
 > ([BSD-19](https://eli-eric.atlassian.net/browse/BSD-19)); for development
 > there is a [local-only dev sign-in](#local-dev-sign-in). Run it only locally
 > until Entra sign-in lands.
@@ -21,9 +21,14 @@ All tools are read-only and call the PANDA API as the signed-in user.
 | | `system_history` | Changes, newest first, optionally since a date | `systems-view` |
 | | `system_relationships` | Linked systems, incoming and outgoing | `systems-view` |
 | | `system_spare_parts` | Spare parts, what the system is a spare for, coverage | `systems-view` |
+| `locations` | `zones_list` | Zones with code, parent zone and the system tree they belong to | `zones-view` |
+| | `room_card_get` | A room's status, operational state and purity class, by location code | `room-cards-view` |
+| `codebooks` | `codebook_values` | Values of an allowed codebook (system types, zones, locations with building and floor, …) with UIDs for filters | a view or edit role of systems, catalogue, orders or publications |
 
 Tools return whitelisted fields only. Prices, currencies, order numbers and
 item notes that the API includes are never decoded, let alone passed on.
+`codebook_values` reads only the codebooks in `PANDA_MCP_CODEBOOKS`; the
+codebooks of people (`EMPLOYEE`, `USER`, `PROCUREMENTER`) can't be enabled.
 
 ## How it fits
 
@@ -101,6 +106,7 @@ listed at once.
 | `PANDA_MCP_API_TIMEOUT` | `10s` | Timeout for each call to the PANDA API. |
 | `PANDA_WEB_URL` | none | PANDA web app, e.g. `https://panda.eli-laser.eu`. Results link to their page there; without it they carry no links. |
 | `PANDA_MCP_TOOLSETS` | `search,systems,catalogue,locations,codebooks` | Enabled toolsets. Known names: those plus `orders`, `publications`. Set but empty means no tools. |
+| `PANDA_MCP_CODEBOOKS` | system, catalogue, location, zone and team codebooks | Codebooks `codebook_values` may read, e.g. `SYSTEM_TYPE,ZONE,LOCATION`. Set but empty means none. `EMPLOYEE`, `USER` and `PROCUREMENTER` are refused. |
 | `PANDA_MCP_PROFILE_<CLIENT>` | none | Narrows the toolsets for one AI client, e.g. `PANDA_MCP_PROFILE_CHATGPT=search,systems`. Set but empty gives that client no tools. |
 | `PANDA_MCP_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
 | `PANDA_MCP_DEV_TOKEN` | none | Your PANDA access token for the [local dev sign-in](#local-dev-sign-in). Local use only. |
