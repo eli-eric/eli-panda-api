@@ -120,6 +120,13 @@ func (f finder) search(ctx context.Context, _ *mcp.CallToolRequest, in searchInp
 			kinds = append(kinds, k)
 		}
 	}
+	// Empty results would read as "nothing matches". This happens when a
+	// client profile or the server enables search without the toolsets it
+	// covers.
+	if len(kinds) == 0 {
+		return nil, out, errors.New("search has nothing to look in here: the systems and catalogue tools " +
+			"are switched off for this AI client or on this server")
+	}
 
 	found := make([][]searchResult, len(kinds))
 	errs := make([]error, len(kinds))

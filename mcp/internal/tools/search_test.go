@@ -105,15 +105,23 @@ func TestSearch_OnlyKindsTheCallerMaySee(t *testing.T) {
 		}
 	})
 
-	t.Run("nothing visible, nothing asked", func(t *testing.T) {
+	t.Run("nothing to look in, said plainly", func(t *testing.T) {
+		// e.g. PANDA_MCP_PROFILE_CHATGPT=search: the profile keeps systems
+		// and catalogue data from that client, search included.
 		s, fake, _ := newSystems(t, searchAnswers, "")
 
-		_, out, err := finder(s).search(seeing("search", "fetch"), nil, searchInput{Query: "turbo"})
-		require.NoError(t, err)
-
-		assert.Empty(t, out.Results)
-		assert.NotNil(t, out.Results, "an empty list, not null")
+		_, _, err := finder(s).search(seeing("search", "fetch"), nil, searchInput{Query: "turbo"})
+		assert.ErrorContains(t, err, "search has nothing to look in here", "not an empty list that reads as no matches")
 		assert.Empty(t, requestedPaths(fake))
+	})
+
+	t.Run("no matches is an empty list", func(t *testing.T) {
+		s, _, _ := newSystems(t, map[string]fakeAnswer{"/v1/systems": {200, `{"totalCount": 0, "data": []}`}}, "")
+
+		_, out, err := finder(s).search(seeing("systems_search", "system_get"), nil, searchInput{Query: "nothing"})
+		require.NoError(t, err)
+		assert.NotNil(t, out.Results)
+		assert.Empty(t, out.Results)
 	})
 }
 

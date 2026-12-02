@@ -47,6 +47,11 @@ apply to them too, and `fetch` shows exactly what `system_get` and
 `catalogue_item_get` show. They don't use PANDA's `/v1/global-search`, which
 also returns orders and systems of other facilities.
 
+A client profile therefore has to include the toolsets `search` should look
+in: `PANDA_MCP_PROFILE_CHATGPT=search` alone keeps systems and catalogue data
+from ChatGPT, and its `search` answers that it has nothing to look in. Use
+e.g. `search,systems,catalogue`.
+
 ## How it fits
 
 ```
