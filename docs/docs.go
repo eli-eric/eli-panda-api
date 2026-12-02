@@ -5279,7 +5279,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Partial update (absent key = unchanged, null = clear). Optional lastUpdateTime token; codebooks as {uid}; operators/maintainedBy replace the whole list. Writes the WAS_UPDATED_BY audit edge with the change delta.",
+                "description": "Partial update (absent key = unchanged, null = clear). Optional lastUpdateTime token; codebooks as {uid}; operators/maintainedBy replace the whole list. A systemLevel change must be an allowed child level of the parent (400 otherwise). Writes the WAS_UPDATED_BY audit edge with the change delta.",
                 "consumes": [
                     "application/json"
                 ],

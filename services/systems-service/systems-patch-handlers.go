@@ -70,7 +70,7 @@ func (h *SystemsHandlers) GetSystemDetail() echo.HandlerFunc {
 
 // PatchSystem godoc
 // @Summary Patch system
-// @Description Partial update (absent key = unchanged, null = clear). Optional lastUpdateTime token; codebooks as {uid}; operators/maintainedBy replace the whole list. Writes the WAS_UPDATED_BY audit edge with the change delta.
+// @Description Partial update (absent key = unchanged, null = clear). Optional lastUpdateTime token; codebooks as {uid}; operators/maintainedBy replace the whole list. A systemLevel change must be an allowed child level of the parent (400 otherwise). Writes the WAS_UPDATED_BY audit edge with the change delta.
 // @Tags Systems
 // @Accept json
 // @Produce json
