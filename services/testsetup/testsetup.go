@@ -58,3 +58,16 @@ func CloseTestDatabase() {
 	TestSession.Close(ctx)
 	TestDriver.Close(ctx)
 }
+
+// Exec runs a write query on the shared test session and consumes the result, so
+// the auto-commit transaction is committed before the test goes on. With driver
+// v5 an unconsumed result can leave the write invisible to other sessions (the
+// services under test open their own), which makes tests order-dependent.
+func Exec(ctx context.Context, query string, params map[string]any) error {
+	res, err := TestSession.Run(ctx, query, params)
+	if err != nil {
+		return err
+	}
+	_, err = res.Consume(ctx)
+	return err
+}

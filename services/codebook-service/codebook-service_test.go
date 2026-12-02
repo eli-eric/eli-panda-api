@@ -61,14 +61,14 @@ func TestUpdateCodebook_NameOnly_DoesNotChangeCode(t *testing.T) {
 func createTestUser(t *testing.T, uid string) {
 	ctx := context.Background()
 	t.Helper()
-	_, err := testsetup.TestSession.Run(ctx, `CREATE (:User {uid: $uid})`, map[string]interface{}{"uid": uid})
+	err := testsetup.Exec(ctx, `CREATE (:User {uid: $uid})`, map[string]interface{}{"uid": uid})
 	assert.NoError(t, err)
 }
 
 func createTestUnit(t *testing.T, uid string, name string, code string) {
 	ctx := context.Background()
 	t.Helper()
-	_, err := testsetup.TestSession.Run(ctx, `CREATE (:Unit {uid: $uid, name: $name, code: $code})`, map[string]interface{}{
+	err := testsetup.Exec(ctx, `CREATE (:Unit {uid: $uid, name: $name, code: $code})`, map[string]interface{}{
 		"uid":  uid,
 		"name": name,
 		"code": code,
@@ -96,7 +96,7 @@ func cleanupTestCodebookData(t *testing.T, uids ...string) {
 	ctx := context.Background()
 	t.Helper()
 	for _, uid := range uids {
-		_, err := testsetup.TestSession.Run(ctx, `MATCH (n {uid: $uid}) DETACH DELETE n`, map[string]interface{}{"uid": uid})
+		err := testsetup.Exec(ctx, `MATCH (n {uid: $uid}) DETACH DELETE n`, map[string]interface{}{"uid": uid})
 		assert.NoError(t, err)
 	}
 }

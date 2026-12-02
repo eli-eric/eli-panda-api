@@ -16,7 +16,7 @@ const testFacilityCode = "TEST_FACILITY"
 
 func setupTestFacility(t *testing.T) {
 	ctx := context.Background()
-	_, err := testsetup.TestSession.Run(ctx,
+	err := testsetup.Exec(ctx,
 		`MERGE (f:Facility {code: $code}) RETURN f`,
 		map[string]interface{}{"code": testFacilityCode},
 	)
@@ -25,17 +25,17 @@ func setupTestFacility(t *testing.T) {
 
 func cleanupZone(uid string) {
 	ctx := context.Background()
-	testsetup.TestSession.Run(ctx, `MATCH (z:Zone {uid: $uid}) DETACH DELETE z`, map[string]interface{}{"uid": uid})
+	testsetup.Exec(ctx, `MATCH (z:Zone {uid: $uid}) DETACH DELETE z`, map[string]interface{}{"uid": uid})
 }
 
 func cleanupUser(uid string) {
 	ctx := context.Background()
-	testsetup.TestSession.Run(ctx, `MATCH (u:User {uid: $uid}) DETACH DELETE u`, map[string]interface{}{"uid": uid})
+	testsetup.Exec(ctx, `MATCH (u:User {uid: $uid}) DETACH DELETE u`, map[string]interface{}{"uid": uid})
 }
 
 func createTestUser(t *testing.T, uid string) {
 	ctx := context.Background()
-	_, err := testsetup.TestSession.Run(ctx,
+	err := testsetup.Exec(ctx,
 		`MERGE (u:User {uid: $uid}) RETURN u`,
 		map[string]interface{}{"uid": uid},
 	)
@@ -382,7 +382,7 @@ func TestDeleteZone_WithSystemRef_Rejected(t *testing.T) {
 
 	// create system referencing existing zone (MATCH, not CREATE duplicate)
 	sysUID := "test-sys-" + uuid.New().String()
-	_, err = testsetup.TestSession.Run(ctx,
+	err = testsetup.Exec(ctx,
 		`MATCH (z:Zone {uid: $zoneUID})
 		 CREATE (s:System {uid: $sysUID, deleted: false})-[:HAS_ZONE]->(z)`,
 		map[string]interface{}{"sysUID": sysUID, "zoneUID": zone.UID},
@@ -393,7 +393,7 @@ func TestDeleteZone_WithSystemRef_Rejected(t *testing.T) {
 	assert.Error(t, err)
 	assert.ErrorIs(t, err, ErrConflictSys)
 
-	testsetup.TestSession.Run(ctx, `MATCH (s:System {uid: $uid}) DETACH DELETE s`, map[string]interface{}{"uid": sysUID})
+	testsetup.Exec(ctx, `MATCH (s:System {uid: $uid}) DETACH DELETE s`, map[string]interface{}{"uid": sysUID})
 	cleanupZone(zone.UID)
 	cleanupUser(userUID)
 }
@@ -416,7 +416,7 @@ func TestImportZones_NewZones(t *testing.T) {
 	assert.Equal(t, 2, result.Created)
 	assert.Equal(t, 0, result.Skipped)
 
-	testsetup.TestSession.Run(ctx,
+	testsetup.Exec(ctx,
 		`MATCH (z:Zone) WHERE z.code IN [$c1, $c2] DETACH DELETE z`,
 		map[string]interface{}{"c1": code1, "c2": code2},
 	)
@@ -478,7 +478,7 @@ func TestImportZones_WithParentCode(t *testing.T) {
 		}
 	}
 
-	testsetup.TestSession.Run(ctx,
+	testsetup.Exec(ctx,
 		`MATCH (z:Zone) WHERE z.code IN [$c1, $c2] DETACH DELETE z`,
 		map[string]interface{}{"c1": parentCode, "c2": childCode},
 	)
@@ -551,7 +551,7 @@ func createTestSystem(t *testing.T, uid, name, systemCode, facilityCode string) 
 		systemCodeParam = systemCode
 	}
 
-	_, err := testsetup.TestSession.Run(ctx,
+	err := testsetup.Exec(ctx,
 		`MERGE (f:Facility {code: $facilityCode})
 		 MERGE (s:System {uid: $uid})
 		 SET s.name = $name, s.systemCode = $systemCode, s.deleted = false
@@ -568,14 +568,14 @@ func createTestSystem(t *testing.T, uid, name, systemCode, facilityCode string) 
 
 func cleanupSystem(uid string) {
 	ctx := context.Background()
-	testsetup.TestSession.Run(ctx, `MATCH (s:System {uid: $uid}) DETACH DELETE s`, map[string]interface{}{"uid": uid})
+	testsetup.Exec(ctx, `MATCH (s:System {uid: $uid}) DETACH DELETE s`, map[string]interface{}{"uid": uid})
 }
 
 // cleanupFacility removes a Facility node created by createTestSystem so it does not linger in
 // the shared test database.
 func cleanupFacility(code string) {
 	ctx := context.Background()
-	testsetup.TestSession.Run(ctx, `MATCH (f:Facility {code: $code}) DETACH DELETE f`, map[string]interface{}{"code": code})
+	testsetup.Exec(ctx, `MATCH (f:Facility {code: $code}) DETACH DELETE f`, map[string]interface{}{"code": code})
 }
 
 func TestCreateZone_WithDefaultParentSystem(t *testing.T) {
@@ -721,7 +721,7 @@ func TestZone_DefaultParentSystemFromOtherFacilityNotReturned(t *testing.T) {
 	// wire the relationship straight in the database, bypassing the validated write path
 	foreignSysUID := "test-sys-" + uuid.New().String()
 	createTestSystem(t, foreignSysUID, "Foreign System", "FS-002", testOtherFacilityCode)
-	_, err = testsetup.TestSession.Run(ctx,
+	err = testsetup.Exec(ctx,
 		`MATCH (z:Zone {uid: $zoneUID}) MATCH (s:System {uid: $sysUID})
 		 MERGE (z)-[:HAS_DEFAULT_PARENT_SYSTEM]->(s)`,
 		map[string]interface{}{"zoneUID": zone.UID, "sysUID": foreignSysUID},

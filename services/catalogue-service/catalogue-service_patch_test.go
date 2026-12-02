@@ -46,7 +46,7 @@ func seedPatchFixture(t *testing.T) patchFixture {
 		grpUID:      "pt-grp-" + uuid.NewString(),
 	}
 
-	_, err := testsetup.TestSession.Run(ctx, `
+	err := testsetup.Exec(ctx, `
 		MERGE (typeStr:CatalogueCategoryPropertyType {code: 'text'}) ON CREATE SET typeStr.uid = randomUUID(), typeStr.name = 'Text'
 		MERGE (typeNum:CatalogueCategoryPropertyType {code: 'number'}) ON CREATE SET typeNum.uid = randomUUID(), typeNum.name = 'Number'
 		CREATE (cat:CatalogueCategory {uid: $categoryUID, name: 'PatchTestCat', code: 'PTC'})
@@ -97,7 +97,7 @@ func seedPatchFixture(t *testing.T) patchFixture {
 
 func cleanupPatchFixture(f patchFixture) {
 	ctx := context.Background()
-	testsetup.TestSession.Run(ctx, `
+	testsetup.Exec(ctx, `
 		MATCH (n) WHERE n.uid IN [
 			$itemUID, $categoryUID, $category2, $supplierUID, $supplier2, $userUID,
 			$propAUID, $propBUID, $propCUID, $grpUID
@@ -465,7 +465,7 @@ func TestPatchCatalogueItem_TOCTOU_CaughtByCypherLock(t *testing.T) {
 	original, _ := svc.GetCatalogueItemWithDetailsByUid(f.itemUID)
 
 	// Simulate a concurrent writer advancing lastUpdateTime between our read and write.
-	_, err := testsetup.TestSession.Run(ctx,
+	err := testsetup.Exec(ctx,
 		`MATCH(i:CatalogueItem{uid: $uid}) SET i.lastUpdateTime = datetime() RETURN i`,
 		map[string]interface{}{"uid": f.itemUID},
 	)
@@ -503,7 +503,7 @@ func TestPatchCatalogueItemQuery_CypherLockRejectsStaleTimestamp(t *testing.T) {
 	original, _ := svc.GetCatalogueItemWithDetailsByUid(f.itemUID)
 
 	// Advance the stored timestamp so it no longer matches `original`.
-	_, err := testsetup.TestSession.Run(ctx,
+	err := testsetup.Exec(ctx,
 		`MATCH(i:CatalogueItem{uid: $uid}) SET i.lastUpdateTime = datetime() + duration({seconds: 1}) RETURN i`,
 		map[string]interface{}{"uid": f.itemUID},
 	)
@@ -538,7 +538,7 @@ func TestPatchCatalogueItemQuery_CypherLockRejectsSubMillisecondRace(t *testing.
 
 	original, _ := svc.GetCatalogueItemWithDetailsByUid(f.itemUID)
 
-	_, err := testsetup.TestSession.Run(ctx,
+	err := testsetup.Exec(ctx,
 		`MATCH(i:CatalogueItem{uid: $uid})
 		 SET i.lastUpdateTime = i.lastUpdateTime + duration({nanoseconds: 1})
 		 RETURN i`,
@@ -637,7 +637,7 @@ func TestPatchCatalogueItem_CombinedCategoryAndDetails(t *testing.T) {
 	// Seed a property on the second category so we can include it in the combined PATCH.
 	newPropUID := "pt-newcat-prop-" + uuid.NewString()
 	newGrpUID := "pt-newcat-grp-" + uuid.NewString()
-	_, err := testsetup.TestSession.Run(ctx, `
+	err := testsetup.Exec(ctx, `
 		MATCH (cat2:CatalogueCategory{uid: $cat2})
 		MATCH (typeStr:CatalogueCategoryPropertyType{code: 'text'})
 		CREATE (p:CatalogueCategoryProperty {uid: $propUID, name: 'Wavelength'})
@@ -647,7 +647,7 @@ func TestPatchCatalogueItem_CombinedCategoryAndDetails(t *testing.T) {
 		CREATE (grp)-[:CONTAINS_PROPERTY]->(p)
 	`, map[string]interface{}{"cat2": f.category2, "propUID": newPropUID, "grpUID": newGrpUID})
 	assert.NoError(t, err)
-	defer testsetup.TestSession.Run(ctx, `MATCH (n) WHERE n.uid IN [$p, $g] DETACH DELETE n`,
+	defer testsetup.Exec(ctx, `MATCH (n) WHERE n.uid IN [$p, $g] DETACH DELETE n`,
 		map[string]interface{}{"p": newPropUID, "g": newGrpUID})
 
 	original, _ := svc.GetCatalogueItemWithDetailsByUid(f.itemUID)

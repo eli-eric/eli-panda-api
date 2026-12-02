@@ -32,7 +32,7 @@ func seedCategoryPatchFixture(t *testing.T) categoryPatchFixture {
 		userUID:     "cp-user-" + uuid.NewString(),
 	}
 
-	_, err := testsetup.TestSession.Run(ctx, `
+	err := testsetup.Exec(ctx, `
 		CREATE (cat:CatalogueCategory {uid: $categoryUID, name: 'CP Original', code: 'CPO'})
 		CREATE (stA:SystemType {uid: $systemTypeA, name: 'Type A', code: 'TA'})
 		CREATE (stB:SystemType {uid: $systemTypeB, name: 'Type B', code: 'TB'})
@@ -50,7 +50,7 @@ func seedCategoryPatchFixture(t *testing.T) categoryPatchFixture {
 
 func cleanupCategoryPatchFixture(f categoryPatchFixture) {
 	ctx := context.Background()
-	testsetup.TestSession.Run(ctx, `
+	testsetup.Exec(ctx, `
 		MATCH (n) WHERE n.uid IN [$categoryUID, $systemTypeA, $systemTypeB, $userUID]
 		DETACH DELETE n
 	`, map[string]interface{}{
@@ -206,7 +206,7 @@ func seedCategoryWithGroups(t *testing.T) (f categoryPatchFixture, groupAUID, gr
 	f = seedCategoryPatchFixture(t)
 	groupAUID = "cp-grpA-" + uuid.NewString()
 	groupBUID = "cp-grpB-" + uuid.NewString()
-	_, err := testsetup.TestSession.Run(ctx, `
+	err := testsetup.Exec(ctx, `
 		MATCH(c:CatalogueCategory{uid: $cat})
 		CREATE (gA:CatalogueCategoryPropertyGroup {uid: $gA, name: 'Group A'})
 		CREATE (gB:CatalogueCategoryPropertyGroup {uid: $gB, name: 'Group B'})
@@ -220,7 +220,7 @@ func seedCategoryWithGroups(t *testing.T) (f categoryPatchFixture, groupAUID, gr
 func cleanupGroups(ids ...string) {
 	ctx := context.Background()
 	for _, id := range ids {
-		testsetup.TestSession.Run(ctx, `MATCH (n) WHERE n.uid = $uid DETACH DELETE n`, map[string]interface{}{"uid": id})
+		testsetup.Exec(ctx, `MATCH (n) WHERE n.uid = $uid DETACH DELETE n`, map[string]interface{}{"uid": id})
 	}
 }
 
@@ -292,7 +292,7 @@ func TestPatchCatalogueCategoryGroup_WrongCategory_ReturnsNotFound(t *testing.T)
 
 	// Seed an unrelated category — gA doesn't belong to it.
 	otherCat := "cp-other-" + uuid.NewString()
-	_, err := testsetup.TestSession.Run(ctx, `CREATE (c:CatalogueCategory{uid: $uid, name: 'Other', code: 'OT'})`,
+	err := testsetup.Exec(ctx, `CREATE (c:CatalogueCategory{uid: $uid, name: 'Other', code: 'OT'})`,
 		map[string]interface{}{"uid": otherCat})
 	assert.NoError(t, err)
 	defer cleanupGroups(otherCat)
@@ -497,7 +497,7 @@ func TestPatchCatalogueCategoryProperty_MoveAndReorder_SeedsDestinationGroup(t *
 
 	// Destination gB holds legacy properties with NULL order (unseeded data).
 	legacyA, legacyB := "legacy-a-"+uuid.NewString(), "legacy-b-"+uuid.NewString()
-	_, err = testsetup.TestSession.Run(ctx, `
+	err = testsetup.Exec(ctx, `
 		MATCH(g:CatalogueCategoryPropertyGroup{uid: $gid})
 		CREATE(g)-[:CONTAINS_PROPERTY]->(:CatalogueCategoryProperty{uid: $la, name: 'Legacy A'})
 		CREATE(g)-[:CONTAINS_PROPERTY]->(:CatalogueCategoryProperty{uid: $lb, name: 'Legacy B'})
@@ -537,7 +537,7 @@ func TestPatchCatalogueCategoryProperty_PropertyFromDifferentCategory_Returns404
 	otherCat := "cp-other-" + uuid.NewString()
 	otherGroup := "cp-otherG-" + uuid.NewString()
 	otherProp := "cp-otherP-" + uuid.NewString()
-	_, err := testsetup.TestSession.Run(ctx, `
+	err := testsetup.Exec(ctx, `
 		MATCH(t:CatalogueCategoryPropertyType{uid: $tid})
 		CREATE (c:CatalogueCategory{uid: $cid, name: 'Other', code: 'OT'})
 		CREATE (g:CatalogueCategoryPropertyGroup{uid: $gid, name: 'Other G'})
@@ -589,7 +589,7 @@ func TestDeleteCatalogueCategoryProperty_BlocksWhenItemReferences(t *testing.T) 
 	defer cleanupGroups(p.UID)
 
 	itemUID := "cp-item-" + uuid.NewString()
-	_, err = testsetup.TestSession.Run(ctx, `
+	err = testsetup.Exec(ctx, `
 		MATCH(c:CatalogueCategory{uid: $cid})
 		MATCH(p:CatalogueCategoryProperty{uid: $pid})
 		CREATE (i:CatalogueItem{uid: $iid, name: 'I', catalogueNumber: 'CN', lastUpdateTime: datetime()})
@@ -721,7 +721,7 @@ func TestGetCatalogueCategoryGroup_WrongCategory_Returns404(t *testing.T) {
 	defer cleanupGroups(gA, gB)
 
 	otherCat := "cp-other-" + uuid.NewString()
-	_, err := testsetup.TestSession.Run(ctx, `CREATE (c:CatalogueCategory{uid: $uid, name: 'Other', code: 'OT'})`,
+	err := testsetup.Exec(ctx, `CREATE (c:CatalogueCategory{uid: $uid, name: 'Other', code: 'OT'})`,
 		map[string]interface{}{"uid": otherCat})
 	assert.NoError(t, err)
 	defer cleanupGroups(otherCat)
@@ -785,7 +785,7 @@ func TestDeleteCatalogueCategoryGroup_BlocksWhenPropertyHasItemValue(t *testing.
 	// Seed a property under gA and an item that references it.
 	propUID := "cp-prop-" + uuid.NewString()
 	itemUID := "cp-item-" + uuid.NewString()
-	_, err := testsetup.TestSession.Run(ctx, `
+	err := testsetup.Exec(ctx, `
 		MATCH(g:CatalogueCategoryPropertyGroup{uid: $gid})
 		MATCH(c:CatalogueCategory{uid: $cid})
 		MERGE(typeStr:CatalogueCategoryPropertyType {code: 'text'}) ON CREATE SET typeStr.uid = randomUUID(), typeStr.name = 'Text'

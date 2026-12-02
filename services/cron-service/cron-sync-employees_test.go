@@ -26,8 +26,8 @@ type syncFixture struct {
 func newSyncFixture(t *testing.T) *syncFixture {
 	ctx := context.Background()
 	t.Helper()
+	// closed in t.Cleanup below: the fixture keeps using the session after this returns
 	session, err := helpers.NewNeo4jSession(testsetup.TestDriver)
-	defer session.Close(ctx)
 	assert.NoError(t, err)
 
 	f := &syncFixture{t: t, session: session, id: "test-sync-" + uuid.New().String()[:8]}
