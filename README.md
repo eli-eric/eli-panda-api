@@ -24,11 +24,19 @@ The service is built with [Echo](https://echo.labstack.com/) and follows a verti
 
 ## Quick Start (Docker)
 
+The local stack runs Neo4j 5.26 (community) with its data in `db/neo4j/dev-instance-v5/` (git-ignored).
+
 1. Prepare import folder and test data:
 
    ```bash
-   mkdir -p db/neo4j/dev-instance/import
-   cp db/neo4j/data-for-import/test-data.cypher db/neo4j/dev-instance/import
+   mkdir -p db/neo4j/dev-instance-v5/import
+   cp db/neo4j/data-for-import/test-data.cypher db/neo4j/dev-instance-v5/import
+   ```
+
+   To work on real data instead, load a server dump (a Neo4j 4.4 or 5 dump; the script migrates it):
+
+   ```bash
+   db/neo4j/restore-dump-local.sh /path/to/neo4j.dump
    ```
 
 2. Start API + Neo4j:
@@ -97,6 +105,7 @@ Use `/v1/authenticate` to obtain a token, then send it in the `Authorization` he
 ## Troubleshooting
 
 - **Neo4j is not ready yet:** first startup can take longer because plugins initialize and migrations run.
+- **Old local data (Neo4j 4.4):** the previous stack kept data in `db/neo4j/dev-instance/`, which Neo4j 5 cannot open directly. Dump it with the 4.4 image (`neo4j-admin dump`) and load it with `db/neo4j/restore-dump-local.sh`, or start fresh with the test data.
 - **Swagger not updated after handler changes:** run `make swagger` and restart the API.
 - **Cannot connect to local Neo4j Browser data:** in Neo4j Browser use `neo4j://localhost:7680` (not the default `7687` mapping from host).
 - **401/403 responses:** verify JWT token validity and that the user has required role permissions for the endpoint.

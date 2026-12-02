@@ -1,0 +1,9 @@
+# Keep local databases, dumps and secrets out of the build context
+db/neo4j/dev-instance/
+db/neo4j/dev-instance-v5/
+.env
+.git/
+apigateway
+__debug_bin*
+*.log
+tmp/

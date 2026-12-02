@@ -34,3 +34,6 @@ server
 .DS_Store
 tmp/main
 tmp/build-errors.log
+
+# Neo4j 5 local instance (data, logs, plugins, dumps)
+db/neo4j/dev-instance-v5/
