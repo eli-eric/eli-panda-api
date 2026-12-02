@@ -399,6 +399,9 @@ func (svc *SystemsService) PatchSystem(uid, facilityCode, userUID string, f *mod
 	if err != nil {
 		return current, err
 	}
+	if err := svc.validateLevelUnderParent(session, &current, f, facilityCode); err != nil {
+		return current, err
+	}
 	plan, err := svc.buildSystemPlan(session, &current, f, facilityCode)
 	if err != nil {
 		return current, err
@@ -407,6 +410,39 @@ func (svc *SystemsService) PatchSystem(uid, facilityCode, userUID string, f *mod
 		return current, nil
 	}
 	return svc.writePatch(session, &current, facilityCode, userUID, plan, nil, plan.changes)
+}
+
+// validateLevelUnderParent applies the create rules to a level change: the new level
+// must be an allowed child level of the parent. Unchanged levels are never re-checked.
+func (svc *SystemsService) validateLevelUnderParent(session neo4j.Session, current *models.SystemDetail, f *models.PatchSystemFields, facilityCode string) error {
+	if f.SystemLevel == nil || f.SystemLevel.Value == nil || current.ParentUID == nil {
+		return nil
+	}
+	level := *f.SystemLevel.Value
+	if current.SystemLevel != nil && *current.SystemLevel == level {
+		return nil
+	}
+	parentLevel, err := svc.parentLevel(session, current, facilityCode)
+	if err != nil {
+		return err
+	}
+	if !isAllowedChildLevel(parentLevel, level) {
+		return validationErr("systemLevel %s is not allowed under %s", level, *parentLevel)
+	}
+	return nil
+}
+
+// parentLevel reads the direct parent's level from the loaded path, falling back to
+// loading the parent when the path does not end with it.
+func (svc *SystemsService) parentLevel(session neo4j.Session, current *models.SystemDetail, facilityCode string) (*string, error) {
+	if n := len(current.ParentPath); n > 0 && current.ParentPath[n-1].UID == *current.ParentUID {
+		return current.ParentPath[n-1].SystemLevel, nil
+	}
+	parent, err := svc.getSystemDetail(session, *current.ParentUID, facilityCode)
+	if err != nil {
+		return nil, err
+	}
+	return parent.SystemLevel, nil
 }
 
 func (svc *SystemsService) PatchSystemPhysicalItem(uid, facilityCode, userUID string, f *models.PatchPhysicalItemFields) (models.SystemDetail, error) {
