@@ -159,3 +159,30 @@ func TestListenAddress_WithoutDevToken(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, ":50010", cfg.ListenAddress(), "all interfaces, as in a container")
 }
+
+func TestFromEnv_Codebooks(t *testing.T) {
+	cfg, err := FromEnv(map[string]string{"PANDA_API_URL": "http://localhost:50000"})
+	require.NoError(t, err)
+	assert.Contains(t, cfg.Codebooks, "SYSTEM_TYPE")
+	assert.NotContains(t, cfg.Codebooks, "EMPLOYEE", "no codebooks of people by default")
+	assert.IsIncreasing(t, cfg.Codebooks)
+
+	cfg, err = FromEnv(map[string]string{"PANDA_API_URL": "http://localhost:50000", "PANDA_MCP_CODEBOOKS": " zone, SYSTEM_TYPE,zone "})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"SYSTEM_TYPE", "ZONE"}, cfg.Codebooks)
+
+	cfg, err = FromEnv(map[string]string{"PANDA_API_URL": "http://localhost:50000", "PANDA_MCP_CODEBOOKS": ""})
+	require.NoError(t, err)
+	assert.Empty(t, cfg.Codebooks, "set but empty means none")
+}
+
+func TestFromEnv_CodebooksOfPeopleAreRefused(t *testing.T) {
+	_, err := FromEnv(map[string]string{
+		"PANDA_API_URL":       "http://localhost:50000",
+		"PANDA_MCP_CODEBOOKS": "SYSTEM_TYPE,employee,USER,procurementer,bad code",
+	})
+	require.Error(t, err)
+	for _, want := range []string{"EMPLOYEE lists people", "USER lists people", "PROCUREMENTER lists people", `"BAD CODE" is not a codebook code`} {
+		assert.Contains(t, err.Error(), want)
+	}
+}

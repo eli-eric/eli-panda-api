@@ -30,6 +30,20 @@ const (
 // clientNamePattern matches client names, the same rule the PANDA API applies.
 var clientNamePattern = regexp.MustCompile(`^[a-z0-9-]{1,32}$`)
 
+// codebookNamePattern matches PANDA codebook codes such as SYSTEM_TYPE.
+var codebookNamePattern = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)
+
+// DefaultCodebooks are the codebooks tools may read when PANDA_MCP_CODEBOOKS
+// is not set: the values needed to filter systems and catalogue items.
+var DefaultCodebooks = []string{
+	"CATALOGUE_CATEGORY", "CATALOGUE_PROPERTY_TYPE", "ITEM_CONDITION_STATUS", "ITEM_USAGE",
+	"LOCATION", "OPERATIONAL_STATE", "SYSTEM_ATTRIBUTE", "SYSTEM_CRITICALITY_CLASS",
+	"SYSTEM_IMPORTANCE", "SYSTEM_TYPE", "TEAM", "UNIT", "ZONE",
+}
+
+// blockedCodebooks list people; they can't be enabled by configuration.
+var blockedCodebooks = []string{"EMPLOYEE", "PROCUREMENTER", "USER"}
+
 // Config holds the validated settings of the service.
 type Config struct {
 	// Port is the HTTP port the service listens on.
@@ -49,6 +63,8 @@ type Config struct {
 	// ClientProfiles maps an AI client name to the toolsets that client may
 	// use. Clients without a profile get all enabled toolsets.
 	ClientProfiles map[string][]string
+	// Codebooks are the PANDA codebooks tools may read, sorted.
+	Codebooks []string
 	// LogLevel is the minimum level written to the log.
 	LogLevel zerolog.Level
 
@@ -146,6 +162,15 @@ func FromEnv(env map[string]string) (*Config, error) {
 		cfg.Toolsets = slices.Sorted(slices.Values(toolset.Default))
 	}
 
+	cfg.Codebooks = slices.Sorted(slices.Values(DefaultCodebooks))
+	if raw, set := env["PANDA_MCP_CODEBOOKS"]; set {
+		codebooks, err := parseCodebooks(raw)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("PANDA_MCP_CODEBOOKS: %w", err))
+		}
+		cfg.Codebooks = codebooks
+	}
+
 	profiles, profileErrs := parseProfiles(env)
 	cfg.ClientProfiles = profiles
 	errs = append(errs, profileErrs...)
@@ -228,6 +253,28 @@ func parseToolsets(raw string) ([]string, error) {
 	}
 	slices.Sort(toolsets)
 	return toolsets, nil
+}
+
+// parseCodebooks splits a comma-separated list of codebook codes. An empty
+// value means no codebook may be read. Codebooks of people are refused.
+func parseCodebooks(raw string) ([]string, error) {
+	codebooks := []string{}
+	var errs []error
+	for name := range strings.SplitSeq(raw, ",") {
+		name = strings.ToUpper(strings.TrimSpace(name))
+		switch {
+		case name == "":
+			continue
+		case !codebookNamePattern.MatchString(name):
+			errs = append(errs, fmt.Errorf("%q is not a codebook code such as SYSTEM_TYPE", name))
+		case slices.Contains(blockedCodebooks, name):
+			errs = append(errs, fmt.Errorf("%s lists people and can't be exposed through MCP", name))
+		case !slices.Contains(codebooks, name):
+			codebooks = append(codebooks, name)
+		}
+	}
+	slices.Sort(codebooks)
+	return codebooks, errors.Join(errs...)
 }
 
 // parseProfiles reads PANDA_MCP_PROFILE_<CLIENT> variables. The client name
