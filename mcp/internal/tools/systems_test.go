@@ -310,8 +310,9 @@ func TestCatalog_RegistersOnAServer(t *testing.T) {
 		names = append(names, tool.Name())
 	}
 	assert.ElementsMatch(t, []string{
+		"search", "fetch",
 		"systems_search", "system_get", "system_children", "system_history", "system_relationships", "system_spare_parts",
-	}, names)
+	}, names, "systems-view also opens search and fetch, which then cover systems")
 }
 
 func mustURL(t *testing.T, raw string) *url.URL {
