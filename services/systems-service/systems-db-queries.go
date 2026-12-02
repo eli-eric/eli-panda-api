@@ -938,33 +938,38 @@ func GetSystemsBySearchTextFullTextQuery(searchString string, facilityCode strin
 	OPTIONAL MATCH (sys)-[:HAS_SUBSYSTEM*1..50]->(subsys{deleted: false})
 	OPTIONAL MATCH (sys)-[:IS_SPARE_FOR]->(spareOUT)
     OPTIONAL MATCH (sys)<-[:IS_SPARE_FOR]-(spareIN)
-	RETURN DISTINCT {  
+	// Neo4j 5 rejects aggregations mixed with non-grouped properties, so count first
+	WITH sys, parentPath, loc, zone, st, responsible, imp, physicalItem, order, ol, itemUsage, catalogueItem, ciCategory, supplier,
+		count(DISTINCT subsys) AS subsystemsCount,
+		count(DISTINCT spareIN) AS sparesIn,
+		count(DISTINCT spareOUT) AS sparesOut
+	RETURN DISTINCT {
 	uid: sys.uid,
 	description: sys.description,
 	name: sys.name,
 	parentPath: parentPath,
-	hasSubsystems: case when subsys is not null then true else false end,
-	sparesIn: count(distinct spareIN),
-	sparesOut: count(distinct spareOUT),
+	hasSubsystems: subsystemsCount > 0,
+	sparesIn: sparesIn,
+	sparesOut: sparesOut,
 	systemCode: sys.systemCode,
 	systemAlias: sys.systemAlias,
 	systemLevel: sys.systemLevel,
 	minimalSpareParstCount: sys.minimalSpareParstCount,
 	sparePartsCoverageSum: sys.sparePartsCoverageSum,
 	sp_coverage: sys.sp_coverage,
-	miniImageUrl: split(sys.miniImageUrl, ";"),	
+	miniImageUrl: split(sys.miniImageUrl, ";"),
 	systemLevelOrder: case sys.systemLevel WHEN 'TECHNOLOGY_UNIT' THEN 1 WHEN 'KEY_SYSTEMS' THEN 2 ELSE 3 END,
 	isTechnologicalUnit: sys.isTechnologicalUnit,
 	location: case when loc is not null then {uid: loc.uid, name: loc.name, code: loc.code} else null end,
 	zone: case when zone is not null then {uid: zone.uid, name: zone.name, code: zone.code} else null end,
-	systemType: case when st is not null then {uid: st.uid, name: st.name} else null end,	
+	systemType: case when st is not null then {uid: st.uid, name: st.name} else null end,
 	responsible: case when responsible is not null then {uid: responsible.uid, name: responsible.lastName + " " + responsible.firstName} else null end,
-	importance: case when imp is not null then {uid: imp.uid, name: imp.name} else null end,	
+	importance: case when imp is not null then {uid: imp.uid, name: imp.name} else null end,
 	lastUpdateTime: sys.lastUpdateTime,
-	lastUpdateBy: sys.lastUpdateBy,	
+	lastUpdateBy: sys.lastUpdateBy,
 	physicalItem: case when physicalItem is not null then {
-		uid: physicalItem.uid, 
-		eun: physicalItem.eun, 
+		uid: physicalItem.uid,
+		eun: physicalItem.eun,
 		serialNumber: physicalItem.serialNumber,
 		orderNumber: case when order is not null then order.orderNumber else null end,
 	    orderUid: case when order is not null then order.uid else null end,
@@ -977,10 +982,10 @@ func GetSystemsBySearchTextFullTextQuery(searchString string, facilityCode strin
 			catalogueNumber: catalogueItem.catalogueNumber,
 			category: case when ciCategory is not null then {uid: ciCategory.uid, name: ciCategory.name} else null end,
 			supplier: case when supplier is not null then {uid: supplier.uid, name: supplier.name} else null end
-			} else null end	
+			} else null end
 	} else null end,
 	statistics: {
-			subsystemsCount: count(DISTINCT subsys),
+			subsystemsCount: subsystemsCount,
 			minimalSpareParstCount: sys.minimalSpareParstCount,
 			sparePartsCoverageSum: sys.sparePartsCoverageSum,
 			sp_coverage: sys.sp_coverage
@@ -1047,15 +1052,19 @@ func GetSubSystemsQuery(parentUID string, facilityCode string) (result helpers.D
 	OPTIONAL MATCH (sys)-[:IS_SPARE_FOR]->(spareOUT)
     OPTIONAL MATCH (sys)<-[:IS_SPARE_FOR]-(spareIN)
 	OPTIONAL MATCH (physicalItem)<-[ol:HAS_ORDER_LINE]-(order)
-	
-	RETURN DISTINCT {  
+	// Neo4j 5 rejects aggregations mixed with non-grouped properties, so count first
+	WITH sys, parentPath, loc, zone, st, responsible, imp, physicalItem, order, ol, itemUsage, catalogueItem, ciCategory, supplier,
+		count(DISTINCT subsys) AS subsystemsCount,
+		count(DISTINCT spareIN) AS sparesIn,
+		count(DISTINCT spareOUT) AS sparesOut
+	RETURN DISTINCT {
 		uid: sys.uid,
 	description: sys.description,
 	name: sys.name,
 	parentPath: parentPath,
-	hasSubsystems: case when subsys is not null then true else false end,
-	sparesIn: count(distinct spareIN),
-	sparesOut: count(distinct spareOUT),
+	hasSubsystems: subsystemsCount > 0,
+	sparesIn: sparesIn,
+	sparesOut: sparesOut,
 	systemCode: sys.systemCode,
 	systemAlias: sys.systemAlias,
 	systemLevel: sys.systemLevel,
@@ -1090,7 +1099,7 @@ func GetSubSystemsQuery(parentUID string, facilityCode string) (result helpers.D
 		} else null end	
 		} else null end,
 		statistics: {
-			subsystemsCount: count(DISTINCT subsys),
+			subsystemsCount: subsystemsCount,
 			minimalSpareParstCount: sys.minimalSpareParstCount,
 			sparePartsCoverageSum: sys.sparePartsCoverageSum,
 			sp_coverage: sys.sp_coverage
@@ -1517,15 +1526,20 @@ func GetSystemLeavesByParentUIDQuery(parentUID string, facilityCode string, sear
 	OPTIONAL MATCH (sys)-[:HAS_SUBSYSTEM*1..50]->(subsys{deleted: false})
 	OPTIONAL MATCH (sys)-[:IS_SPARE_FOR]->(spareOUT)
 	OPTIONAL MATCH (sys)<-[:IS_SPARE_FOR]-(spareIN)
+	// Neo4j 5 rejects aggregations mixed with non-grouped properties, so count first
+	WITH sys, parentPath, loc, zone, st, responsible, imp, physicalItem, order, ol, itemUsage, catalogueItem, ciCategory, supplier,
+		count(DISTINCT subsys) AS subsystemsCount,
+		count(DISTINCT spareIN) AS sparesIn,
+		count(DISTINCT spareOUT) AS sparesOut
 
 	RETURN DISTINCT {
 		uid: sys.uid,
 		description: sys.description,
 		name: sys.name,
 		parentPath: parentPath,
-		hasSubsystems: case when subsys is not null then true else false end,
-		sparesIn: count(distinct spareIN),
-		sparesOut: count(distinct spareOUT),
+		hasSubsystems: subsystemsCount > 0,
+		sparesIn: sparesIn,
+		sparesOut: sparesOut,
 		systemCode: sys.systemCode,
 		systemAlias: sys.systemAlias,
 		systemLevel: sys.systemLevel,
@@ -1560,7 +1574,7 @@ func GetSystemLeavesByParentUIDQuery(parentUID string, facilityCode string, sear
 			} else null end
 		} else null end,
 		statistics: {
-			subsystemsCount: count(DISTINCT subsys),
+			subsystemsCount: subsystemsCount,
 			minimalSpareParstCount: sys.minimalSpareParstCount,
 			sparePartsCoverageSum: sys.sparePartsCoverageSum,
 			sp_coverage: sys.sp_coverage
@@ -1824,14 +1838,19 @@ func GetSystemsByUidsQuery(uids []string) (result helpers.DatabaseQuery) {
 	OPTIONAL MATCH (sys)-[:HAS_SUBSYSTEM*1..50]->(subsys{deleted: false})
 	OPTIONAL MATCH (sys)-[:IS_SPARE_FOR]->(spareOUT)
     OPTIONAL MATCH (sys)<-[:IS_SPARE_FOR]-(spareIN)
+	// Neo4j 5 rejects aggregations mixed with non-grouped properties, so count first
+	WITH sys, parentPath, loc, zone, st, responsible, imp, physicalItem, order, itemUsage, catalogueItem, ciCategory, supplier,
+		count(DISTINCT subsys) AS subsystemsCount,
+		count(DISTINCT spareIN) AS sparesIn,
+		count(DISTINCT spareOUT) AS sparesOut
 	RETURN DISTINCT {  
 		uid: sys.uid,
 	description: sys.description,
 	name: sys.name,
 	parentPath: parentPath,
-	hasSubsystems: case when subsys is not null then true else false end,
-	sparesIn: count(distinct spareIN),
-	sparesOut: count(distinct spareOUT),
+	hasSubsystems: subsystemsCount > 0,
+	sparesIn: sparesIn,
+	sparesOut: sparesOut,
 	systemCode: sys.systemCode,
 	systemAlias: sys.systemAlias,
 	systemLevel: sys.systemLevel,	
@@ -1862,7 +1881,7 @@ func GetSystemsByUidsQuery(uids []string) (result helpers.DatabaseQuery) {
 		} else null end	
 		} else null end,
 	statistics: {
-			subsystemsCount: count(DISTINCT subsys),
+			subsystemsCount: subsystemsCount,
 			minimalSpareParstCount: sys.minimalSpareParstCount,
 			sparePartsCoverageSum: sys.sparePartsCoverageSum,
 			sp_coverage: sys.sp_coverage
@@ -1899,6 +1918,9 @@ func SystemDetailQuery(uid string, facilityCode string) (result helpers.Database
 		END as parentPath
 	}
 	OPTIONAL MATCH (sys)-[:HAS_SUBSYSTEM*1..50]->(subsys{deleted: false})	
+	// Neo4j 5 rejects aggregations mixed with non-grouped properties, so count first
+	WITH sys, parentPath, loc, zone, st, responsible, imp, physicalItem, itemUsage, catalogueItem, ciCategory,
+		count(DISTINCT subsys) AS subsystemsCount
 	RETURN DISTINCT {  
 	uid: sys.uid,
 	description: sys.description,
@@ -1934,7 +1956,7 @@ func SystemDetailQuery(uid string, facilityCode string) (result helpers.Database
 		} else null end	
 	} else null end,
 	statistics: {
-			subsystemsCount: count(DISTINCT subsys),
+			subsystemsCount: subsystemsCount,
 			minimalSpareParstCount: sys.minimalSpareParstCount,
 			sparePartsCoverageSum: sys.sparePartsCoverageSum,
 			sp_coverage: sys.sp_coverage
@@ -1967,6 +1989,10 @@ func GetSystemByEunQuery(eun string) (result helpers.DatabaseQuery) {
 		END as parentPath
 	}
 	OPTIONAL MATCH (sys)-[:HAS_SUBSYSTEM*1..50]->(subsys{deleted: false})
+	// Neo4j 5 rejects aggregations mixed with non-grouped properties, so aggregate first
+	WITH sys, parentPath, loc, zone, st, responsible, imp, physicalItem, itemUsage, catalogueItem, ciCategory,
+		collect(CASE WHEN subsys IS NOT NULL THEN {uid: subsys.uid, name: subsys.name} END) AS subsystemList,
+		count(DISTINCT subsys) AS subsystemsCount
 	RETURN DISTINCT {  
 	uid: sys.uid,
 	description: sys.description,
@@ -1981,7 +2007,7 @@ func GetSystemByEunQuery(eun string) (result helpers.DatabaseQuery) {
 	systemType: case when st is not null then {uid: st.uid, name: st.name} else null end,
 	responsible: case when responsible is not null then {uid: responsible.uid, name: responsible.lastName + " " + responsible.firstName} else null end,
 	importance: case when imp is not null then {uid: imp.uid, name: imp.name} else null end,	
-	subsystems: case when subsys is not null then collect({uid: subsys.uid, name: subsys.name}) else null end,
+	subsystems: case when size(subsystemList) > 0 then subsystemList else null end,
 	physicalItem: case when physicalItem is not null then {
 		uid: physicalItem.uid, 
 		eun: physicalItem.eun, 
@@ -1997,7 +2023,7 @@ func GetSystemByEunQuery(eun string) (result helpers.DatabaseQuery) {
 		} else null end	
 	} else null end,
 	statistics: {
-			subsystemsCount: count(DISTINCT subsys),
+			subsystemsCount: subsystemsCount,
 			minimalSpareParstCount: sys.minimalSpareParstCount,
 			sparePartsCoverageSum: sys.sparePartsCoverageSum,
 			sp_coverage: sys.sp_coverage
@@ -2597,7 +2623,9 @@ func GetPhysicalItemPropertiesQuery(physicalItemUID string) (result helpers.Data
 	MATCH(itm:Item{uid: $physicalItemUID})-[:IS_BASED_ON]->(ci)-[:BELONGS_TO_CATEGORY]->(cat)
 	WITH itm, cat
 	OPTIONAL MATCH(parentCategories)-[:HAS_SUBCATEGORY*1..20]->(cat)
-	WITH itm, collect(parentCategories.uid) + cat.uid as categoryUids
+	// cat is deliberately not carried on: the OPTIONAL MATCH below rebinds it to any category in the chain
+	WITH itm, cat, collect(parentCategories.uid) AS parentCategoryUids
+	WITH itm, parentCategoryUids + cat.uid AS categoryUids
 	OPTIONAL MATCH (cat)-[:CONTAINS_PHYSICAL_ITEM_PROPERTY]->(prop) WHERE cat.uid in categoryUids
 	WITH itm, prop
 	OPTIONAL MATCH (prop)-[:IS_PROPERTY_TYPE]->(ptype)
@@ -2787,7 +2815,8 @@ func GetSystemTypeGroupRelatedNodeLabelsCountQuery(systemTypeGroupUid string) (r
 	result.Query = `MATCH(grp:SystemTypeGroup{uid: $systemTypeGroupUid})
 	WITH grp
 	MATCH(grp)-[:CONTAINS_SYSTEM_TYPE]->(st:SystemType)<-[:HAS_SYSTEM_TYPE]-(n)
-	RETURN { label: labels(n)[0], count: count(n) } as result;`
+	WITH labels(n)[0] AS label, count(n) AS labelCount
+	RETURN { label: label, count: labelCount } as result;`
 	result.Parameters = make(map[string]interface{})
 	result.Parameters["systemTypeGroupUid"] = systemTypeGroupUid
 	result.ReturnAlias = "result"
@@ -2806,7 +2835,8 @@ func GetSystemTypeRelatedNodeLabelsCountQuery(systemTypeUid string) (result help
 	result.Query = `MATCH(st:SystemType{uid: $systemTypeUid})
 	WITH st
 	MATCH(st)<-[:HAS_SYSTEM_TYPE]-(n)
-	RETURN { label: labels(n)[0], count: count(n) } as result;`
+	WITH labels(n)[0] AS label, count(n) AS labelCount
+	RETURN { label: label, count: labelCount } as result;`
 	result.Parameters = make(map[string]interface{})
 	result.Parameters["systemTypeUid"] = systemTypeUid
 	result.ReturnAlias = "result"

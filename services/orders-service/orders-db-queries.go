@@ -246,7 +246,9 @@ func GetOrderWithOrderLinesByUidQuery(uid string, facilityCode string) (result h
 	OPTIONAL MATCH (itm)-[:IS_SERVICED_BY]->(serviceItem:ServiceItem)
 	OPTIONAL MATCH (serviceOrder:Order)-[:HAS_SERVICE_LINE]->(serviceItem)
 	WITH o, s, os, req, proc, itm, ci, ol, sys, parentSystem, loc, itemUsage, serviceItem, serviceOrder
-	WITH o, s, os, req, proc, CASE WHEN itm IS NOT NULL THEN collect({ uid: itm.uid,
+	// Neo4j 5 rejects CASE WHEN x IS NOT NULL THEN collect(...) (implicit grouping on x), so collect
+	// conditionally and turn an empty list into NULL afterwards; the same pattern is used below
+	WITH o, s, os, req, proc, collect(CASE WHEN itm IS NOT NULL THEN { uid: itm.uid,
 		price: ol.price,
 		currency: ol.currency,
 		notes: ol.notes,
@@ -264,7 +266,8 @@ func GetOrderWithOrderLinesByUidQuery(uid string, facilityCode string) (result h
 		itemUsage: CASE WHEN itemUsage IS NOT NULL THEN {uid: itemUsage.uid,name: itemUsage.name} ELSE NULL END,
 		serviceItemName: CASE WHEN serviceItem IS NOT NULL THEN serviceItem.name ELSE NULL END,
 		serviceOrderUid: CASE WHEN serviceOrder IS NOT NULL THEN serviceOrder.uid ELSE NULL END
-	}) ELSE NULL END as orderLines
+	} END) as orderLineList
+	WITH o, s, os, req, proc, CASE WHEN size(orderLineList) > 0 THEN orderLineList ELSE NULL END as orderLines
 
 	OPTIONAL MATCH (o)-[sl:HAS_SERVICE_LINE]->(si:ServiceItem)-[:IS_BASED_ON]->(st:CatalogueServiceType)
 	OPTIONAL MATCH (si)<-[:IS_SERVICED_BY]-(servitm:Item)
@@ -273,7 +276,7 @@ func GetOrderWithOrderLinesByUidQuery(uid string, facilityCode string) (result h
 	OPTIONAL MATCH (prop)-[:HAS_UNIT]->(unit)
 	WITH o, s, os, req, proc, orderLines, si, sl, servitm, st, prop, propType, unit, group, cp
 	WITH o, s, os, req, proc, orderLines, si, sl, servitm, st,
-		 CASE WHEN prop IS NOT NULL THEN collect({
+		 collect(CASE WHEN prop IS NOT NULL THEN {
 			property: {
 				uid: prop.uid,
 				name: prop.name,
@@ -287,9 +290,11 @@ func GetOrderWithOrderLinesByUidQuery(uid string, facilityCode string) (result h
 			},
 			propertyGroup: group.name,
 			value: cp.value
-		 }) ELSE NULL END as details
+		 } END) as detailList
+	WITH o, s, os, req, proc, orderLines, si, sl, servitm, st,
+		 CASE WHEN size(detailList) > 0 THEN detailList ELSE NULL END as details
 	WITH o, s, os, req, proc, orderLines, 
-	CASE WHEN si IS NOT NULL THEN collect({ 
+	collect(CASE WHEN si IS NOT NULL THEN { 
 		uid: si.uid,
 		name: si.name,
 		price: sl.price,
@@ -303,7 +308,9 @@ func GetOrderWithOrderLinesByUidQuery(uid string, facilityCode string) (result h
 		serialNumber: servitm.serialNumber,
 		serviceType: {uid: st.uid, name: st.name},
 		details: details
-	}) ELSE NULL END as serviceLines
+	} END) as serviceLineList
+	WITH o, s, os, req, proc, orderLines,
+		CASE WHEN size(serviceLineList) > 0 THEN serviceLineList ELSE NULL END as serviceLines
 
 	RETURN DISTINCT {  
 	uid: o.uid,
