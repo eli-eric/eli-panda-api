@@ -139,6 +139,7 @@ func TestCatalog_AllToolsRegister(t *testing.T) {
 	}
 	assert.ElementsMatch(t, []string{
 		"systems_search", "system_get", "system_children", "system_history", "system_relationships", "system_spare_parts",
+		"catalogue_items_search", "catalogue_item_get", "catalogue_item_statistics", "catalogue_categories",
 		"zones_list", "room_card_get", "codebook_values",
 	}, names)
 }

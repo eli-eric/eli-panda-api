@@ -241,13 +241,13 @@ func (s systems) get(ctx context.Context, _ *mcp.CallToolRequest, in systemGetIn
 
 	if eun != "" {
 		found, err := s.API.GetSystemByEUN(ctx, token, eun)
-		if err != nil || found.UID == "" {
-			// The API answers an unknown EUN with an internal error, so a
-			// failure here almost always means the EUN doesn't exist.
-			if errors.Is(err, pandaapi.ErrForbidden) || errors.Is(err, pandaapi.ErrUnauthorized) {
-				return nil, out, s.apiError(err, "system_get", "")
-			}
+		switch {
+		// The API answers an unknown EUN with a server error, so that
+		// most likely means the EUN doesn't exist.
+		case errors.Is(err, pandaapi.ErrServerError), errors.Is(err, pandaapi.ErrNotFound), err == nil && found.UID == "":
 			return nil, out, fmt.Errorf("no system found with EUN %q", eun)
+		case err != nil:
+			return nil, out, s.apiError(err, "system_get", "")
 		}
 		uid = found.UID
 	}
