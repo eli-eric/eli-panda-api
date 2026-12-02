@@ -313,3 +313,19 @@ func TestCatalog_RegistersOnAServer(t *testing.T) {
 		"systems_search", "system_get", "system_children", "system_history", "system_relationships", "system_spare_parts",
 	}, names)
 }
+
+func mustURL(t *testing.T, raw string) *url.URL {
+	t.Helper()
+	u, err := url.Parse(raw)
+	require.NoError(t, err)
+	return u
+}
+
+func TestSystemGet_EUNNetworkFailureIsNotNotFound(t *testing.T) {
+	s, _, logs := newSystems(t, nil, "")
+	s.API = pandaapi.New(mustURL(t, "http://127.0.0.1:1"), 100*time.Millisecond) // nothing listens on port 1
+
+	_, _, err := s.get(signedIn(), nil, systemGetInput{EUN: "E-1"})
+	assert.ErrorContains(t, err, "PANDA couldn't answer right now", "an outage isn't reported as an unknown EUN")
+	assert.Contains(t, logs.String(), "PANDA API call failed")
+}
