@@ -27,15 +27,21 @@ type Deps struct {
 	API *pandaapi.Client
 	// WebURL is the PANDA web app, used for links. Nil means no links.
 	WebURL *url.URL
+	// Codebooks are the codebooks codebook_values may read.
+	Codebooks []string
 	// Logger receives details of failed API calls, which tools don't pass
 	// on to the model.
 	Logger zerolog.Logger
 }
 
-// Catalog returns every tool the server knows, enabled or not. Search,
-// catalogue, locations and codebooks are added by BSD-26, BSD-28 and BSD-29.
+// Catalog returns every tool the server knows, enabled or not. Search and
+// catalogue are added by BSD-26 and BSD-28.
 func Catalog(deps Deps) []toolset.Tool {
-	return systemsTools(deps)
+	var catalog []toolset.Tool
+	catalog = append(catalog, systemsTools(deps)...)
+	catalog = append(catalog, locationsTools(deps)...)
+	catalog = append(catalog, codebooksTools(deps)...)
+	return catalog
 }
 
 // errNotSignedIn shouldn't reach users: requests without an identity see no
@@ -60,7 +66,8 @@ func (d Deps) apiError(err error, tool string, notFound string) error {
 	case errors.Is(err, pandaapi.ErrForbidden):
 		return errors.New("your PANDA account doesn't have permission to see this")
 	case errors.Is(err, pandaapi.ErrUnauthorized):
-		return errors.New("PANDA rejected your sign-in; sign in again")
+		// The API answers both a bad token and a missing role with 401.
+		return errors.New("PANDA refused the request: your sign-in was rejected, or your account lacks the PANDA role this needs")
 	default:
 		d.Logger.Error().Err(err).Str("tool", tool).Msg("PANDA API call failed")
 		return errors.New("PANDA couldn't answer right now; try again later")
