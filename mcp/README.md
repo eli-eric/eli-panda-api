@@ -3,8 +3,8 @@
 MCP server that lets Claude and ChatGPT read PANDA data as the signed-in user.
 Jira epic: [BSD-17](https://eli-eric.atlassian.net/browse/BSD-17).
 
-> **Status: work in progress.** Systems, catalogue, locations and codebooks
-> tools are in; cross-PANDA search and fetch follow. No Entra sign-in yet
+> **Status: work in progress.** All tools of the first toolsets are in. No
+> Entra sign-in yet
 > ([BSD-19](https://eli-eric.atlassian.net/browse/BSD-19)); for development
 > there is a [local-only dev sign-in](#local-dev-sign-in). Run it only locally
 > until Entra sign-in lands.
@@ -15,6 +15,8 @@ All tools are read-only and call the PANDA API as the signed-in user.
 
 | Toolset | Tool | What it does | PANDA role |
 | --- | --- | --- | --- |
+| `search` | `search` | Systems and catalogue items matching one query, up to 20, with ids for `fetch` | any role of the systems or catalogue tools |
+| | `fetch` | The full record behind an id from `search`, as text with a link to cite | same |
 | `systems` | `systems_search` | Find systems by text, code, zone, location, type, level or parent; paged | `systems-view` |
 | | `system_get` | One system by UID or EUN: details, path from the top, installed item, counts | `systems-view` |
 | | `system_children` | Direct subsystems | `systems-view` |
@@ -34,6 +36,16 @@ notes, images and who last changed a record are never decoded, let alone
 passed on.
 `codebook_values` reads only the codebooks in `PANDA_MCP_CODEBOOKS`; the
 codebooks of people (`EMPLOYEE`, `USER`, `PROCUREMENTER`) can't be enabled.
+
+`search` and `fetch` have the shape ChatGPT expects from connectors and
+company knowledge: one string argument each, results as `structuredContent`
+plus the same JSON as text. Ids look like `system:<uid>` and
+`catalogue-item:<uid>`. They cover a kind of record only while the caller may
+see its own tools (`systems_search` and `system_get`, or
+`catalogue_items_search` and `catalogue_item_get`), so the switches below
+apply to them too, and `fetch` shows exactly what `system_get` and
+`catalogue_item_get` show. They don't use PANDA's `/v1/global-search`, which
+also returns orders and systems of other facilities.
 
 ## How it fits
 
@@ -131,6 +143,10 @@ Three switches decide it ([BSD-18](https://eli-eric.atlassian.net/browse/BSD-18)
 3. **The user's PANDA roles.** Each tool declares the roles that may use it;
    one is enough. The PANDA API still checks roles on every call.
 
+Tools that cover other toolsets' data (`search`, `fetch`) check the same
+switches per kind of record: `toolset.Visible(ctx, "system_get")` tells a
+handler whether the caller may see that tool.
+
 A tool the caller may not see isn't listed, and calling it fails like calling
 an unknown tool. Requests without a signed-in user see no tools; until Entra
 sign-in lands (BSD-19), that means every request unless the local dev sign-in
@@ -170,7 +186,7 @@ make docker-build  # panda-mcp:<git describe>
 | `internal/config` | Reads and validates the environment |
 | `internal/server` | `/mcp`, health checks, access log, one MCP server per set of visible tools |
 | `internal/toolset` | Toolset names, tool definitions, the policy deciding who sees which tool |
-| `internal/tools` | The tool catalog (filled by BSD-26 to BSD-29) |
+| `internal/tools` | The tool catalog (BSD-26 to BSD-29) |
 | `internal/identity` | The signed-in user carried through a request |
 | `internal/auth` | Sign-in: the local dev sign-in now, Entra ID with BSD-19 |
 | `internal/pandaapi` | Client for the PANDA REST API |
