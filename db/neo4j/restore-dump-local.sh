@@ -22,7 +22,9 @@ fi
 
 mkdir -p "${INSTANCE_DIR}/data" "${INSTANCE_DIR}/backups"
 # neo4j-admin loads <database>.dump from a directory
-cp "${DUMP_FILE}" "${INSTANCE_DIR}/backups/neo4j.dump"
+if [ ! "${DUMP_FILE}" -ef "${INSTANCE_DIR}/backups/neo4j.dump" ]; then
+	cp "${DUMP_FILE}" "${INSTANCE_DIR}/backups/neo4j.dump"
+fi
 
 echo "Stopping ${CONTAINER_NAME} (if running) ..."
 docker stop "${CONTAINER_NAME}" >/dev/null 2>&1 || true
