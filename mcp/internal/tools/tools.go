@@ -34,11 +34,12 @@ type Deps struct {
 	Logger zerolog.Logger
 }
 
-// Catalog returns every tool the server knows, enabled or not. Search and
-// catalogue are added by BSD-26 and BSD-28.
+// Catalog returns every tool the server knows, enabled or not. Search is
+// added by BSD-26.
 func Catalog(deps Deps) []toolset.Tool {
 	var catalog []toolset.Tool
 	catalog = append(catalog, systemsTools(deps)...)
+	catalog = append(catalog, catalogueTools(deps)...)
 	catalog = append(catalog, locationsTools(deps)...)
 	catalog = append(catalog, codebooksTools(deps)...)
 	return catalog
