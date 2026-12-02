@@ -1,13 +1,14 @@
 package teamsservice
 
 import (
+	"context"
 	"errors"
 	"panda/apigateway/helpers"
 	"panda/apigateway/services/teams-service/models"
 	"strings"
 
 	"github.com/google/uuid"
-	"github.com/neo4j/neo4j-go-driver/v4/neo4j"
+	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 )
 
 var (
@@ -38,7 +39,7 @@ func (e *InvalidMembersError) Error() string {
 }
 
 type TeamsService struct {
-	neo4jDriver *neo4j.Driver
+	neo4jDriver *neo4j.DriverWithContext
 }
 
 type ITeamsService interface {
@@ -54,13 +55,14 @@ type ITeamsService interface {
 	ReplaceMembers(teamUID, facilityCode, userUID string, userUids []string) (models.TeamDetail, error)
 }
 
-func NewTeamsService(driver *neo4j.Driver) ITeamsService {
+func NewTeamsService(driver *neo4j.DriverWithContext) ITeamsService {
 	return &TeamsService{neo4jDriver: driver}
 }
 
 func (svc *TeamsService) GetAllTeams(facilityCode string) (result []models.TeamListItem, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
-	defer session.Close()
+	defer session.Close(ctx)
 
 	result, err = helpers.GetNeo4jArrayOfNodes[models.TeamListItem](session, GetAllTeamsQuery(facilityCode))
 	helpers.ProcessArrayResult(&result, err)
@@ -70,8 +72,9 @@ func (svc *TeamsService) GetAllTeams(facilityCode string) (result []models.TeamL
 // GetAssignableUsers returns enabled facility users for the team member picker,
 // optionally filtered by a case-insensitive search across name/username/email.
 func (svc *TeamsService) GetAssignableUsers(facilityCode, search string) (result []models.TeamMember, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
-	defer session.Close()
+	defer session.Close(ctx)
 
 	result, err = helpers.GetNeo4jArrayOfNodes[models.TeamMember](session, GetAssignableUsersQuery(facilityCode, search))
 	helpers.ProcessArrayResult(&result, err)
@@ -79,8 +82,9 @@ func (svc *TeamsService) GetAssignableUsers(facilityCode, search string) (result
 }
 
 func (svc *TeamsService) GetTeamByUID(uid, facilityCode string) (result models.TeamDetail, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
-	defer session.Close()
+	defer session.Close(ctx)
 
 	result, err = helpers.GetNeo4jSingleRecordAndMapToStruct[models.TeamDetail](session, GetTeamByUIDQuery(uid, facilityCode))
 	if isNoRecords(err) {
@@ -90,8 +94,9 @@ func (svc *TeamsService) GetTeamByUID(uid, facilityCode string) (result models.T
 }
 
 func (svc *TeamsService) CreateTeam(facilityCode, userUID string, req *models.TeamCreateRequest) (result models.Team, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
-	defer session.Close()
+	defer session.Close(ctx)
 
 	name := strings.TrimSpace(req.Name)
 	code := strings.TrimSpace(req.Code)
@@ -109,8 +114,9 @@ func (svc *TeamsService) CreateTeam(facilityCode, userUID string, req *models.Te
 }
 
 func (svc *TeamsService) UpdateTeam(uid, facilityCode, userUID string, req *models.TeamUpdateRequest) (result models.Team, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
-	defer session.Close()
+	defer session.Close(ctx)
 
 	if _, err = svc.getTeam(session, uid, facilityCode); err != nil {
 		return result, err
@@ -134,8 +140,9 @@ func (svc *TeamsService) UpdateTeam(uid, facilityCode, userUID string, req *mode
 }
 
 func (svc *TeamsService) PatchTeam(uid, facilityCode, userUID string, fields *models.PatchTeamFields) (result models.Team, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
-	defer session.Close()
+	defer session.Close(ctx)
 
 	current, err := svc.getTeam(session, uid, facilityCode)
 	if err != nil {
@@ -188,8 +195,9 @@ func (svc *TeamsService) PatchTeam(uid, facilityCode, userUID string, fields *mo
 }
 
 func (svc *TeamsService) DeleteTeam(uid, facilityCode, userUID string) error {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
-	defer session.Close()
+	defer session.Close(ctx)
 
 	if _, err := svc.getTeam(session, uid, facilityCode); err != nil {
 		return err
@@ -207,7 +215,7 @@ func (svc *TeamsService) DeleteTeam(uid, facilityCode, userUID string) error {
 }
 
 // getTeam fetches the plain team (name/code/description), translating no-rows to ErrNotFound.
-func (svc *TeamsService) getTeam(session neo4j.Session, uid, facilityCode string) (models.Team, error) {
+func (svc *TeamsService) getTeam(session neo4j.SessionWithContext, uid, facilityCode string) (models.Team, error) {
 	detail, err := helpers.GetNeo4jSingleRecordAndMapToStruct[models.TeamDetail](session, GetTeamByUIDQuery(uid, facilityCode))
 	if err != nil {
 		if isNoRecords(err) {
@@ -219,7 +227,7 @@ func (svc *TeamsService) getTeam(session neo4j.Session, uid, facilityCode string
 }
 
 // ensureCodeUnique rejects a duplicate non-empty code within the facility (excluding excludeUID).
-func (svc *TeamsService) ensureCodeUnique(session neo4j.Session, code, facilityCode, excludeUID string) error {
+func (svc *TeamsService) ensureCodeUnique(session neo4j.SessionWithContext, code, facilityCode, excludeUID string) error {
 	if code == "" {
 		return nil
 	}

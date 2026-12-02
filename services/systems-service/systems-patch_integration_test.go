@@ -10,6 +10,7 @@
 package systemsService
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -20,7 +21,7 @@ import (
 	"panda/apigateway/helpers"
 	"panda/apigateway/services/systems-service/models"
 
-	"github.com/neo4j/neo4j-go-driver/v4/neo4j"
+	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -82,45 +83,47 @@ CREATE (svcNew)-[:HAS_CATALOGUE_PROPERTY{value: 'red'}]->(pColor)
 CREATE (o)-[:HAS_SERVICE_LINE]->(svcNew)
 `
 
-func integrationService(t *testing.T) (*SystemsService, neo4j.Driver) {
+func integrationService(t *testing.T) (*SystemsService, neo4j.DriverWithContext) {
+	ctx := context.Background()
 	t.Helper()
 	uri := os.Getenv("PANDA_INTEGRATION_NEO4J_URI")
 	if uri == "" {
 		t.Skip("PANDA_INTEGRATION_NEO4J_URI not set")
 	}
-	driver, err := neo4j.NewDriver(uri, neo4j.BasicAuth("neo4j", os.Getenv("PANDA_INTEGRATION_NEO4J_PASSWORD"), ""))
+	driver, err := neo4j.NewDriverWithContext(uri, neo4j.BasicAuth("neo4j", os.Getenv("PANDA_INTEGRATION_NEO4J_PASSWORD"), ""))
 	require.NoError(t, err)
-	session := driver.NewSession(neo4j.SessionConfig{AccessMode: neo4j.AccessModeWrite})
-	defer session.Close()
+	session := driver.NewSession(ctx, neo4j.SessionConfig{AccessMode: neo4j.AccessModeWrite})
+	defer session.Close(ctx)
 	// The fixture wipes the database — refuse anything that looks like a real (migrated or
 	// populated) instance, so a mistyped URI can never destroy shared data.
-	guard, err := session.Run(`OPTIONAL MATCH (m:SchemaMigration) WITH count(m) AS migrations
+	guard, err := session.Run(ctx, `OPTIONAL MATCH (m:SchemaMigration) WITH count(m) AS migrations
 		OPTIONAL MATCH (n) RETURN migrations, count(n) AS nodes`, nil)
 	require.NoError(t, err)
-	rec, err := guard.Single()
+	rec, err := guard.Single(ctx)
 	require.NoError(t, err)
 	migrations, _ := rec.Get("migrations")
 	nodes, _ := rec.Get("nodes")
 	if migrations.(int64) > 0 || nodes.(int64) > 500 {
 		t.Fatalf("refusing to wipe %s: looks like a real database (%d migrations, %d nodes)", uri, migrations, nodes)
 	}
-	_, err = session.Run(`MATCH (n) DETACH DELETE n`, nil)
+	_, err = session.Run(ctx, `MATCH (n) DETACH DELETE n`, nil)
 	require.NoError(t, err)
-	_, err = session.Run(integrationFixture, nil)
+	_, err = session.Run(ctx, integrationFixture, nil)
 	require.NoError(t, err)
-	t.Cleanup(func() { driver.Close() })
+	t.Cleanup(func() { driver.Close(ctx) })
 	return &SystemsService{neo4jDriver: &driver}, driver
 }
 
-func lastAudit(t *testing.T, driver neo4j.Driver, systemUID string) map[string]interface{} {
+func lastAudit(t *testing.T, driver neo4j.DriverWithContext, systemUID string) map[string]interface{} {
+	ctx := context.Background()
 	t.Helper()
-	session := driver.NewSession(neo4j.SessionConfig{})
-	defer session.Close()
-	rec, err := session.Run(`MATCH (:System{uid: $uid})-[r:WAS_UPDATED_BY]->(u:User)
+	session := driver.NewSession(ctx, neo4j.SessionConfig{})
+	defer session.Close(ctx)
+	rec, err := session.Run(ctx, `MATCH (:System{uid: $uid})-[r:WAS_UPDATED_BY]->(u:User)
 		RETURN {action: r.action, changes: r.changes, outside: r.outsideResponsibility, user: u.uid} AS a
 		ORDER BY r.at DESC LIMIT 1`, map[string]interface{}{"uid": systemUID})
 	require.NoError(t, err)
-	single, err := rec.Single()
+	single, err := rec.Single(ctx)
 	require.NoError(t, err)
 	a, _ := single.Get("a")
 	return a.(map[string]interface{})
@@ -414,10 +417,11 @@ func TestIntegration_DeleteSystemRecursiveAudit(t *testing.T) {
 }
 
 func TestIntegration_GraphNodeItemUsage(t *testing.T) {
+	ctx := context.Background()
 	_, driver := integrationService(t)
 
-	session := driver.NewSession(neo4j.SessionConfig{})
-	defer session.Close()
+	session := driver.NewSession(ctx, neo4j.SessionConfig{})
+	defer session.Close(ctx)
 	nodes, err := helpers.GetNeo4jArrayOfNodes[models.SystemGraphNode](session, GetSystemGraphNodesByUidsQuery([]string{"s-ks", "s-tu"}, "B"))
 	require.NoError(t, err)
 	byUID := map[string]models.SystemGraphNode{}
@@ -567,11 +571,12 @@ func TestIntegration_ConcurrentSameSystemCodeOnlyOneWins(t *testing.T) {
 }
 
 func TestIntegration_RefsMustBeLiveAndInFacility(t *testing.T) {
+	ctx := context.Background()
 	svc, driver := integrationService(t)
 
-	session := driver.NewSession(neo4j.SessionConfig{AccessMode: neo4j.AccessModeWrite})
-	defer session.Close()
-	_, err := session.Run(`CREATE (:Zone{uid: 'z-deleted', name: 'Gone', deleted: true})
+	session := driver.NewSession(ctx, neo4j.SessionConfig{AccessMode: neo4j.AccessModeWrite})
+	defer session.Close(ctx)
+	_, err := session.Run(ctx, `CREATE (:Zone{uid: 'z-deleted', name: 'Gone', deleted: true})
 		CREATE (:Location{uid: 'l-other', name: 'Elsewhere'})-[:BELONGS_TO_FACILITY]->(:Facility{code: 'X'})`, nil)
 	require.NoError(t, err)
 
@@ -586,7 +591,7 @@ func TestIntegration_RefsMustBeLiveAndInFacility(t *testing.T) {
 
 // assertInsertAudit checks the INSERT audit on uid lists the initial values as set
 // (oldValue nil): strings by value, codebooks by uid.
-func assertInsertAudit(t *testing.T, driver neo4j.Driver, uid string, want map[string]string) {
+func assertInsertAudit(t *testing.T, driver neo4j.DriverWithContext, uid string, want map[string]string) {
 	t.Helper()
 	audit := lastAudit(t, driver, uid)
 	require.Equal(t, "INSERT", audit["action"])
@@ -605,27 +610,29 @@ func assertInsertAudit(t *testing.T, driver neo4j.Driver, uid string, want map[s
 	}
 }
 
-func writeQuery[T any](t *testing.T, driver neo4j.Driver, q helpers.DatabaseQuery) T {
+func writeQuery[T any](t *testing.T, driver neo4j.DriverWithContext, q helpers.DatabaseQuery) T {
+	ctx := context.Background()
 	t.Helper()
-	session := driver.NewSession(neo4j.SessionConfig{AccessMode: neo4j.AccessModeWrite})
-	defer session.Close()
+	session := driver.NewSession(ctx, neo4j.SessionConfig{AccessMode: neo4j.AccessModeWrite})
+	defer session.Close(ctx)
 	v, err := helpers.WriteNeo4jAndReturnSingleValue[T](session, q)
 	require.NoError(t, err)
 	return v
 }
 
 func TestIntegration_InsertAuditOnEveryCreatePath(t *testing.T) {
+	ctx := context.Background()
 	_, driver := integrationService(t)
-	session := driver.NewSession(neo4j.SessionConfig{AccessMode: neo4j.AccessModeWrite})
-	_, err := session.Run(`MATCH (z:Zone{uid: 'z-1'}), (p:System{uid: 's-tu'}) CREATE (z)-[:HAS_DEFAULT_PARENT_SYSTEM]->(p)
+	session := driver.NewSession(ctx, neo4j.SessionConfig{AccessMode: neo4j.AccessModeWrite})
+	_, err := session.Run(ctx, `MATCH (z:Zone{uid: 'z-1'}), (p:System{uid: 's-tu'}) CREATE (z)-[:HAS_DEFAULT_PARENT_SYSTEM]->(p)
 		WITH p MATCH (ks:System{uid: 's-ks'}), (sp:System{uid: 's-spare'})
 		CREATE (sp)-[:CONTAINS_ITEM]->(:Item{uid: 'i-2', name: 'Pump X #2'})`, nil)
 	require.NoError(t, err)
-	session.Close()
+	session.Close(ctx)
 
 	t.Run("control systems batch", func(t *testing.T) {
-		session := driver.NewSession(neo4j.SessionConfig{AccessMode: neo4j.AccessModeWrite})
-		defer session.Close()
+		session := driver.NewSession(ctx, neo4j.SessionConfig{AccessMode: neo4j.AccessModeWrite})
+		defer session.Close(ctx)
 		created, err := helpers.WriteNeo4jAndReturnArrayOfNodes[models.SystemCodesResult](session,
 			SaveNewSystemCodesQuery("st-1", "z-1", "PMP-", 3, 2, "B", "u-editor"))
 		require.NoError(t, err)
@@ -650,11 +657,11 @@ func TestIntegration_InsertAuditOnEveryCreatePath(t *testing.T) {
 
 		again := writeQuery[string](t, driver, CreateNewSystemFromJiraQuery(req, "B", "u-editor"))
 		assert.Equal(t, uid, again)
-		session := driver.NewSession(neo4j.SessionConfig{})
-		defer session.Close()
-		rec, err := session.Run(`MATCH (s:System{uid: $uid})-[r:WAS_UPDATED_BY]->() RETURN count(r) AS n, s._created AS flag`, map[string]interface{}{"uid": uid})
+		session := driver.NewSession(ctx, neo4j.SessionConfig{})
+		defer session.Close(ctx)
+		rec, err := session.Run(ctx, `MATCH (s:System{uid: $uid})-[r:WAS_UPDATED_BY]->() RETURN count(r) AS n, s._created AS flag`, map[string]interface{}{"uid": uid})
 		require.NoError(t, err)
-		single, err := rec.Single()
+		single, err := rec.Single(ctx)
 		require.NoError(t, err)
 		n, _ := single.Get("n")
 		flag, _ := single.Get("flag")
