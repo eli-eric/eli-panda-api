@@ -1004,7 +1004,7 @@ func InsertNewServiceLineQuery(orderUID string, serviceLine *models.ServiceLine,
 	result.Query = `
     MATCH (o:Order{uid: $orderUID})-[:BELONGS_TO_FACILITY]->(f:Facility{code: $facilityCode})
     CREATE (si:ServiceItem { 
-        uid: apoc.create.uuid(),
+        uid: randomUUID(),
         name: $name,
 		notes: $notes,
         isDelivered: $isDelivered,

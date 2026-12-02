@@ -11,7 +11,7 @@ func LogCronJobStartQuery(jobUid, jobType, jobName string) (result helpers.Datab
 
 	result.Query = `
 	CREATE (c:CronJobHistory{
-		uid: apoc.create.uuid(),
+		uid: randomUUID(),
 		jobUid: $jobUid,
 		jobName: $jobName,
 		jobType: $jobType,
@@ -78,7 +78,7 @@ func SyncEliBeamlinesEmployeeQuery(employee models.SyncEliBeamlinesEmployee, fac
 	// The best candidate is picked first (username = login, then username / email = any login)
 	// and linked only when free, so a taken login account never falls back to another account.
 	result.Query = `MERGE(empl:Employee{employeeNumber: $employeeNumber})
-	WITH empl, case when empl.uid IS NULL THEN apoc.create.uuid() ELSE empl.uid END as uid
+	WITH empl, case when empl.uid IS NULL THEN randomUUID() ELSE empl.uid END as uid
 	SET 
 	empl.uid = uid, 
 	empl.email = toLower($email),

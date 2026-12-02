@@ -11,7 +11,7 @@ CALL {
   with line,s, adminUser, f
   OPTIONAL MATCH(os:OrderStatus{code: line.orderStatus}) 
   with line, s, os, adminUser, f
-  CREATE (o:Order {uid: apoc.create.uuid(),
+  CREATE (o:Order {uid: randomUUID(),
   name: line.notes,
   orderNumber: line.orderNumber,   
   orderDate: datetime(line.orderDate),

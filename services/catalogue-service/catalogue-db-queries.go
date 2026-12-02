@@ -1072,7 +1072,7 @@ func NewCatalogueItemQuery(item *models.CatalogueItem, userUID string) (result h
 	WITH u
 	MATCH(cat:CatalogueCategory{uid: $categoryUid})
 	WITH u, cat
-	CREATE(item:CatalogueItem{  uid: apoc.create.uuid(),
+	CREATE(item:CatalogueItem{  uid: randomUUID(),
 								name: $name, 
 								catalogueNumber: $catalogueNumber,
 								description: $description,	

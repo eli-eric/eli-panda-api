@@ -26,7 +26,7 @@ func CreateFileLinkQuery(parentUid string, fileLink models.FileLink) (result hel
 
 	result.Query = `MERGE(n{uid: $parentUid})
 	CREATE(fl:FileLink{ 
-		uid: apoc.create.uuid(), 
+		uid: randomUUID(), 
 		name: $name, 
 		url: $url, 
 		tags: $tags })

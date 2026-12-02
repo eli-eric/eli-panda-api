@@ -7,7 +7,7 @@ MATCH (parent:System{uid:"3558f48b-36f2-4646-90ad-b280b61a09a4"})
 MATCH(f:Facility{code: "B"})
 MERGE(s:System{systemCode: lid.pandaCode})
 SET 
-s.uid = coalesce(s.uid, apoc.create.uuid()), 
+s.uid = coalesce(s.uid, randomUUID()), 
 s.name = lid.pandaCode, 
 s.systemLevel = "SUBSYSTEMS_AND_PARTS",
 s.description = lid.description, 
