@@ -1284,6 +1284,10 @@
     {
      "name": "sparePartsCoverageSum",
      "type": "Long"
+    },
+    {
+     "name": "isTreeNode",
+     "type": "Boolean"
     }
    ]
   },
@@ -1581,6 +1585,14 @@
     },
     {
      "name": "jobPositionCode",
+     "type": "String"
+    },
+    {
+     "name": "orgUnitCode",
+     "type": "String"
+    },
+    {
+     "name": "ldapUser",
      "type": "String"
     },
     {
