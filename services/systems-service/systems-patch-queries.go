@@ -94,6 +94,26 @@ func auditCypher(target, action string) string {
 		outsideResponsibility: CASE WHEN $outsideResponsibility THEN true ELSE null END}]->(u) `, target, action)
 }
 
+// treeNodeFlagChanges is the audit delta written when adding a child flips the parent's
+// isTreeNode (helpers.ChangeEntry JSON).
+const treeNodeFlagChanges = `[{"field":"isTreeNode","type":"boolean","oldValue":false,"newValue":true}]`
+
+// markTreeNodeCypher sets parent.isTreeNode = true when it is not already true and audits that
+// false→true change on the parent (user alias in scope). outside is a Cypher expression for the
+// audit's outsideResponsibility. Call it after the HAS_SUBSYSTEM edge is created; it keeps the
+// row count unchanged, and repeated calls for the same parent audit only once.
+func markTreeNodeCypher(parent, user, outside string) string {
+	return fmt.Sprintf(`
+	WITH *
+	CALL {
+		WITH %[1]s, %[2]s
+		WITH %[1]s, %[2]s WHERE coalesce(%[1]s.isTreeNode, false) = false
+		SET %[1]s.isTreeNode = true
+		CREATE (%[1]s)-[:WAS_UPDATED_BY{at: datetime(), action: "UPDATE", changes: '%[3]s', outsideResponsibility: %[4]s}]->(%[2]s)
+	}
+	`, parent, user, treeNodeFlagChanges, outside)
+}
+
 // applyPlanCypher renders SET + relation replacement for the plan on alias target, keeping
 // carry in scope. Parameters are namespaced by prefix so two plans can share one query.
 func applyPlanCypher(params map[string]interface{}, target, prefix string, plan *patchPlan, carry string) string {
@@ -233,6 +253,7 @@ func CreateSystemQuery(newUID string, parentUID *string, facilityCode, userUID s
 		params["parentUID"] = *parentUID
 		query += `MATCH (parent:System{uid: $parentUID, deleted: false})-[:BELONGS_TO_FACILITY]->(f)
 		CREATE (parent)-[:HAS_SUBSYSTEM]->(s)
+		` + markTreeNodeCypher("parent", "u", "CASE WHEN $outsideResponsibility THEN true ELSE null END") + `
 		WITH s, u
 		`
 	}

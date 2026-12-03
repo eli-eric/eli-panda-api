@@ -145,3 +145,60 @@ func TestIntegration_TreeNode_WriteGuardRejectsClearWithChildren(t *testing.T) {
 	var ve *ValidationError
 	assert.ErrorAs(t, mapWriteError(err), &ve)
 }
+
+func TestIntegration_TreeNode_CreateSubsystemFlagsParentWithAudit(t *testing.T) {
+	svc, driver := integrationService(t)
+
+	yes := true
+	child, err := svc.CreateSubsystem("s-ks", "B", "u-editor", &models.CreateSubsystemRequest{Name: "Folder", SystemLevel: "KEY_SYSTEMS", IsTreeNode: &yes})
+	require.NoError(t, err)
+	assert.True(t, child.IsTreeNode, "explicit flag on the new system")
+
+	parent, err := svc.GetSystemDetail("s-ks", "B")
+	require.NoError(t, err)
+	assert.True(t, parent.IsTreeNode)
+	audit := lastAudit(t, driver, "s-ks")
+	assert.Equal(t, "UPDATE", audit["action"])
+	assert.Equal(t, true, audit["outside"], "editor is outside s-ks responsibility")
+	assert.Equal(t, []map[string]interface{}{{"field": "isTreeNode", "type": "boolean", "oldValue": false, "newValue": true}}, decodeChanges(t, audit))
+
+	// already flagged: no second parent audit
+	plain, err := svc.CreateSubsystem("s-ks", "B", "u-editor", &models.CreateSubsystemRequest{Name: "Leaf", SystemLevel: "KEY_SYSTEMS"})
+	require.NoError(t, err)
+	assert.False(t, plain.IsTreeNode, "new systems default to leaf")
+	assert.Equal(t, int64(1), countTreeNodeAudits(t, driver, "s-ks"))
+}
+
+func TestIntegration_TreeNode_CreateSystemAcceptsFlag(t *testing.T) {
+	svc, driver := integrationService(t)
+
+	name, level, yes := "Root folder", "SYSTEM_DOMAIN", true
+	root, err := svc.CreateSystem("B", "u-editor", &models.CreateSystemFields{Fields: models.PatchSystemFields{
+		Name: &name, SystemLevel: &models.Optional[string]{Value: &level}, IsTreeNode: &yes,
+	}})
+	require.NoError(t, err)
+	assert.True(t, root.IsTreeNode)
+
+	parent := "s-tu"
+	childName, childLevel := "Child", "KEY_SYSTEMS"
+	_, err = svc.CreateSystem("B", "u-owner", &models.CreateSystemFields{ParentUID: &parent, Fields: models.PatchSystemFields{
+		Name: &childName, SystemLevel: &models.Optional[string]{Value: &childLevel},
+	}})
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), countTreeNodeAudits(t, driver, "s-tu"))
+	assert.Nil(t, lastAudit(t, driver, "s-tu")["outside"], "owner is responsible for s-tu")
+}
+
+// countTreeNodeAudits counts audit edges on uid whose changes mention isTreeNode.
+func countTreeNodeAudits(t *testing.T, driver neo4j.Driver, uid string) int64 {
+	t.Helper()
+	session := driver.NewSession(neo4j.SessionConfig{})
+	defer session.Close()
+	rec, err := session.Run(`MATCH (:System{uid: $uid})-[r:WAS_UPDATED_BY]->() WHERE r.changes CONTAINS '"isTreeNode"' RETURN count(r) AS n`,
+		map[string]interface{}{"uid": uid})
+	require.NoError(t, err)
+	single, err := rec.Single()
+	require.NoError(t, err)
+	n, _ := single.Get("n")
+	return n.(int64)
+}

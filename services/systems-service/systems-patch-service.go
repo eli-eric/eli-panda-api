@@ -527,7 +527,8 @@ func inheritFromParent(f *models.PatchSystemFields, parent *models.SystemDetail)
 	}
 }
 
-// CreateSystem creates a root system or a child of f.ParentUID with the given fields.
+// CreateSystem creates a root system or a child of f.ParentUID with the given fields. A parent
+// not yet flagged isTreeNode is flagged (and audited) in the same transaction.
 func (svc *SystemsService) CreateSystem(facilityCode, userUID string, f *models.CreateSystemFields) (models.SystemDetail, error) {
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
 	defer session.Close()
@@ -572,12 +573,17 @@ func (svc *SystemsService) CreateSystem(facilityCode, userUID string, f *models.
 	return svc.getSystemDetail(session, newUID, facilityCode)
 }
 
-// CreateSubsystem creates a child of parentUID; responsible/location/zone are inherited.
+// CreateSubsystem creates a child of parentUID; responsible/location/zone are inherited and
+// the parent becomes a tree node.
 func (svc *SystemsService) CreateSubsystem(parentUID, facilityCode, userUID string, req *models.CreateSubsystemRequest) (models.SystemDetail, error) {
 	name, level := req.Name, req.SystemLevel
 	return svc.CreateSystem(facilityCode, userUID, &models.CreateSystemFields{
 		ParentUID: &parentUID,
-		Fields:    models.PatchSystemFields{Name: &name, SystemLevel: &models.Optional[string]{Value: &level}},
+		Fields: models.PatchSystemFields{
+			Name:        &name,
+			SystemLevel: &models.Optional[string]{Value: &level},
+			IsTreeNode:  req.IsTreeNode,
+		},
 	})
 }
 

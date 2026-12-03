@@ -284,3 +284,20 @@ func TestPatchSystemQuery_ClearingTreeNodeGuardsLiveChildren(t *testing.T) {
 	q = PatchSystemQuery("s1", "B", "u1", nil, plan, nil, "[]", false)
 	assert.NotContains(t, q.Query, hasChildrenMarker)
 }
+
+func TestMarkTreeNodeCypher_OnlyFlagsUnflaggedAndAudits(t *testing.T) {
+	c := markTreeNodeCypher("parent", "u", "null")
+	assert.Contains(t, c, "WHERE coalesce(parent.isTreeNode, false) = false")
+	assert.Contains(t, c, "SET parent.isTreeNode = true")
+	assert.Contains(t, c, `CREATE (parent)-[:WAS_UPDATED_BY{at: datetime(), action: "UPDATE"`)
+	assert.Contains(t, c, `{"field":"isTreeNode","type":"boolean","oldValue":false,"newValue":true}`)
+}
+
+func TestCreateSystemQuery_FlagsParentOnlyWhenPresent(t *testing.T) {
+	parent := "p1"
+	withParent := CreateSystemQuery("n1", &parent, "B", "u1", newPatchPlan(), "[]", false)
+	assert.Contains(t, withParent.Query, "SET parent.isTreeNode = true")
+
+	root := CreateSystemQuery("n1", nil, "B", "u1", newPatchPlan(), "[]", false)
+	assert.NotContains(t, root.Query, "isTreeNode")
+}
