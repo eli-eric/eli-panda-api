@@ -200,7 +200,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Creates a new catalogue category.",
+                "description": "Disabled: the category tree is frozen, so new categories cannot be created. Always returns 403.",
                 "consumes": [
                     "application/json"
                 ],
@@ -210,7 +210,7 @@ const docTemplate = `{
                 "tags": [
                     "Catalogue"
                 ],
-                "summary": "Create catalogue category",
+                "summary": "Create catalogue category (disabled)",
                 "parameters": [
                     {
                         "description": "Catalogue category",
@@ -223,14 +223,8 @@ const docTemplate = `{
                     }
                 ],
                 "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/models.CatalogueCategory"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal server error"
+                    "403": {
+                        "description": "Creating catalogue categories is disabled"
                     }
                 }
             }
@@ -417,14 +411,14 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Copies a catalogue category (including descendants) and returns the new root UID.",
+                "description": "Disabled: the category tree is frozen, so copying categories is not allowed. Always returns 403.",
                 "produces": [
-                    "text/plain"
+                    "application/json"
                 ],
                 "tags": [
                     "Catalogue"
                 ],
-                "summary": "Copy catalogue category recursively",
+                "summary": "Copy catalogue category recursively (disabled)",
                 "parameters": [
                     {
                         "type": "string",
@@ -435,14 +429,8 @@ const docTemplate = `{
                     }
                 ],
                 "responses": {
-                    "201": {
-                        "description": "Created",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal server error"
+                    "403": {
+                        "description": "Creating catalogue categories is disabled"
                     }
                 }
             }

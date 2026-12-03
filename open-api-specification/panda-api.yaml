@@ -2343,7 +2343,8 @@ paths:
     post:
       consumes:
       - application/json
-      description: Creates a new catalogue category.
+      description: 'Disabled: the category tree is frozen, so new categories cannot
+        be created. Always returns 403.'
       parameters:
       - description: Catalogue category
         in: body
@@ -2354,15 +2355,11 @@ paths:
       produces:
       - application/json
       responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/models.CatalogueCategory'
-        "500":
-          description: Internal server error
+        "403":
+          description: Creating catalogue categories is disabled
       security:
       - BearerAuth: []
-      summary: Create catalogue category
+      summary: Create catalogue category (disabled)
       tags:
       - Catalogue
   /v1/catalogue/category/{uid}:
@@ -2481,8 +2478,8 @@ paths:
       - Catalogue
   /v1/catalogue/category/{uid}/copy:
     post:
-      description: Copies a catalogue category (including descendants) and returns
-        the new root UID.
+      description: 'Disabled: the category tree is frozen, so copying categories is
+        not allowed. Always returns 403.'
       parameters:
       - description: Category UID
         in: path
@@ -2490,17 +2487,13 @@ paths:
         required: true
         type: string
       produces:
-      - text/plain
+      - application/json
       responses:
-        "201":
-          description: Created
-          schema:
-            type: string
-        "500":
-          description: Internal server error
+        "403":
+          description: Creating catalogue categories is disabled
       security:
       - BearerAuth: []
-      summary: Copy catalogue category recursively
+      summary: Copy catalogue category recursively (disabled)
       tags:
       - Catalogue
   /v1/catalogue/category/{uid}/group:
