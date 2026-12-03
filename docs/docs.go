@@ -9486,6 +9486,9 @@ const docTemplate = `{
                 "physicalItem": {
                     "$ref": "#/definitions/models.SpareSystemPhysicalItem"
                 },
+                "sp_coverage": {
+                    "type": "number"
+                },
                 "systemCode": {
                     "type": "string"
                 },
