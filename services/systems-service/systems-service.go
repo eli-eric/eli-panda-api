@@ -2249,13 +2249,15 @@ func (svc *SystemsService) AssignSpareItem(request models.AssignSpareRequest, us
 
 		// Add new parent relationship
 		addNewParentQuery := helpers.DatabaseQuery{
-			Query: `MATCH (parentSys:System {uid: $parentSystemUid})
+			Query: `MATCH (u:User {uid: $userUid})
+                    MATCH (parentSys:System {uid: $parentSystemUid})
                     MATCH (spareSystem:System {uid: $spareSystemUid})
                     CREATE (parentSys)-[:HAS_SUBSYSTEM]->(spareSystem)
-                    SET parentSys.isTreeNode = true`,
+                    ` + helpers.MarkTreeNodeCypher("parentSys", "u", "null"),
 			Parameters: map[string]interface{}{
 				"parentSystemUid": newParentSystemUid,
 				"spareSystemUid":  spareSystemUid,
+				"userUid":         userUID,
 			},
 		}
 		queries = append(queries, addNewParentQuery)

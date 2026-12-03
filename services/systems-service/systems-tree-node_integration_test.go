@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"panda/apigateway/helpers"
+	codebookModels "panda/apigateway/services/codebook-service/models"
 	"panda/apigateway/services/systems-service/models"
 
 	"github.com/neo4j/neo4j-go-driver/v4/neo4j"
@@ -294,4 +295,17 @@ func TestIntegration_TreeNode_ResendingCurrentFalseWithChildrenIsNoOp(t *testing
 	d, err := svc.PatchSystem("s-tu", "B", "u-owner", &models.PatchSystemFields{IsTreeNode: &no})
 	require.NoError(t, err)
 	assert.True(t, d.LastUpdateTime.Equal(*before.LastUpdateTime))
+}
+
+func TestIntegration_TreeNode_AssignSpareItemFlagsNewParentOnce(t *testing.T) {
+	svc, driver := integrationService(t)
+	runCypher(t, driver, `MATCH (sp:System{uid: 's-spare'}) CREATE (sp)-[:CONTAINS_ITEM]->(:Item{uid: 'i-2', name: 'Pump X #2'})`)
+
+	_, err := svc.AssignSpareItem(models.AssignSpareRequest{
+		SpareItemUid: "i-2", SystemUid: "s-ks", NewParentSystemUid: "s-other",
+		OldItemCondition: codebookModels.Codebook{UID: "ic-1"},
+	}, "u-editor")
+	require.NoError(t, err)
+	assert.Equal(t, true, treeNodeFlag(t, driver, "s-other"))
+	assert.Equal(t, int64(1), countTreeNodeAudits(t, driver, "s-other"))
 }
