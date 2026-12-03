@@ -143,7 +143,7 @@ func CreateNewSystemQuery(newSystem *models.System, facilityCode string, userUID
 
 	if newSystem.ParentUID != nil && *newSystem.ParentUID != "" {
 		result.Query += `WITH s MATCH(parent:System{uid:$parentUID}) MERGE(parent)-[:HAS_SUBSYSTEM]->(s)
-		WITH s, parent MATCH(u:User{uid: $lastUpdateBy}) ` + markTreeNodeCypher("parent", "u", "null") + ` WITH s `
+		WITH s, parent MATCH(u:User{uid: $lastUpdateBy}) ` + helpers.MarkTreeNodeCypher("parent", "u", "null") + ` WITH s `
 		result.Parameters["parentUID"] = *newSystem.ParentUID
 	}
 
@@ -901,7 +901,7 @@ func SaveNewSystemCodesQuery(systemTypeUID string, zoneUID string, systemCodePre
 	})-[:BELONGS_TO_FACILITY]->(f)
 	CREATE(parent)-[:HAS_SUBSYSTEM]->(sys)
 	CREATE(sys)-[:HAS_SYSTEM_TYPE]->(st)
-	` + markTreeNodeCypher("parent", "u", "null") + `
+	` + helpers.MarkTreeNodeCypher("parent", "u", "null") + `
 	CREATE(sys)-[:HAS_ZONE]->(z)
 	` + insertAuditCypher("sys", "u", "") + `
 	RETURN {
@@ -3055,7 +3055,7 @@ func CreateNewSystemForNewSystemCodeQuery(parentUID, systemCode, systemTypeUID, 
 	CREATE(s)-[:HAS_SYSTEM_TYPE]->(st)
 	CREATE(s)-[:HAS_ZONE]->(z)
 	CREATE(parent)-[:HAS_SUBSYSTEM]->(s)
-	` + markTreeNodeCypher("parent", "u", "null") + insertAuditCypher("s", "u", "") + `
+	` + helpers.MarkTreeNodeCypher("parent", "u", "null") + insertAuditCypher("s", "u", "") + `
 	RETURN s.uid as result`
 
 	result.ReturnAlias = "result"
@@ -3131,7 +3131,7 @@ func MovePhysicalItemQuery(movementInfo *models.PhysicalItemMovement, userUID st
 		result.Query += `WITH destination, itm, u
 		 MATCH(parent:System{uid: $parentSystemUid}) 
 		 CREATE(parent)-[:HAS_SUBSYSTEM]->(destination)
-		 ` + markTreeNodeCypher("parent", "u", "null") + ` `
+		 ` + helpers.MarkTreeNodeCypher("parent", "u", "null") + ` `
 	}
 
 	if movementInfo.Location != nil {
@@ -3307,7 +3307,7 @@ func ReplacePhysicalItemsQuery(movementInfo *models.PhysicalItemMovement, userUI
 	lastUpdateBy: u.username, 
 	deleted: false})-[:BELONGS_TO_FACILITY]->(f)
 	CREATE(parentSystem)-[:HAS_SUBSYSTEM]->(oldSystem)
-	` + markTreeNodeCypher("parentSystem", "u", "null") + insertAuditCypher("oldSystem", "u", "") + `
+	` + helpers.MarkTreeNodeCypher("parentSystem", "u", "null") + insertAuditCypher("oldSystem", "u", "") + `
 	CREATE(oldSystem)-[:CONTAINS_ITEM]->(destinationItem)
 	CREATE(destinationSystem)-[:CONTAINS_ITEM]->(sourceItem)
 	DELETE rDest, rSource
@@ -3341,7 +3341,7 @@ func MoveSystemsQuery(movementInfo *models.SystemsMovement, userUID string) (res
 	DELETE rOld
 	CREATE (s)-[:WAS_MOVED_FROM { at: datetime(), userUid: $userUID }]->(oldParent)
 	WITH DISTINCT newParent, u
-	` + markTreeNodeCypher("newParent", "u", "null") + `
+	` + helpers.MarkTreeNodeCypher("newParent", "u", "null") + `
 	RETURN newParent.uid as result`
 
 	result.ReturnAlias = "result"
@@ -3405,7 +3405,7 @@ func CopySystemsQuery(request *models.SystemCopyRequest, facilityCode string, us
 		MATCH (rootCopy:System{uid: rootNewUid})
 		MERGE (destination)-[:HAS_SUBSYSTEM]->(rootCopy)
 		WITH rootNewUid, pairs, u, destination
-		` + markTreeNodeCypher("destination", "u", "null") + `
+		` + helpers.MarkTreeNodeCypher("destination", "u", "null") + `
 		WITH rootNewUid, pairs, u
 		CALL {
 			WITH pairs
@@ -3482,7 +3482,7 @@ func CreateNewSystemFromJiraQuery(request *models.JiraSystemImportRequest, facil
 	MERGE(parent)-[:HAS_SUBSYSTEM]->(s)
 	
 	WITH DISTINCT s, u, parent
-	` + markTreeNodeCypher("parent", "u", "null") + `
+	` + helpers.MarkTreeNodeCypher("parent", "u", "null") + `
 	WITH DISTINCT s, u
 	` + insertAuditCypher("s", "u", "s._created") + `
 	REMOVE s._created

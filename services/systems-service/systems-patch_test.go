@@ -286,7 +286,7 @@ func TestPatchSystemQuery_ClearingTreeNodeGuardsLiveChildren(t *testing.T) {
 }
 
 func TestMarkTreeNodeCypher_OnlyFlagsUnflaggedAndAudits(t *testing.T) {
-	c := markTreeNodeCypher("parent", "u", "null")
+	c := helpers.MarkTreeNodeCypher("parent", "u", "null")
 	assert.Contains(t, c, "WHERE coalesce(parent.isTreeNode, false) = false")
 	assert.Contains(t, c, "SET parent.isTreeNode = true")
 	assert.Contains(t, c, `CREATE (parent)-[:WAS_UPDATED_BY{at: datetime(), action: "UPDATE"`)
