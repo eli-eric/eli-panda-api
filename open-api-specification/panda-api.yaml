@@ -444,6 +444,8 @@ definitions:
     type: object
   models.CreateSubsystemRequest:
     properties:
+      isTreeNode:
+        type: boolean
       name:
         type: string
       systemLevel:
@@ -1435,6 +1437,8 @@ definitions:
         type: string
       importance:
         $ref: '#/definitions/models.CodebookRef'
+      isTreeNode:
+        type: boolean
       lastUpdateTime:
         type: string
       location:
@@ -5161,7 +5165,9 @@ paths:
       description: Partial update (absent key = unchanged, null = clear). Optional
         lastUpdateTime token; codebooks as {uid}; operators/maintainedBy replace the
         whole list. A systemLevel change must be an allowed child level of the parent
-        (400 otherwise). Writes the WAS_UPDATED_BY audit edge with the change delta.
+        (400 otherwise). isTreeNode is a boolean (null = 400); false is refused (400)
+        while the system has non-deleted subsystems. Writes the WAS_UPDATED_BY audit
+        edge with the change delta.
       parameters:
       - description: System UID
         in: path
@@ -5595,7 +5601,9 @@ paths:
       consumes:
       - application/json
       description: Creates a child system; responsible, location and zone are inherited
-        from the parent and the parent→child level rules are validated.
+        from the parent and the parent→child level rules are validated. Optional isTreeNode
+        sets the flag on the new system. The parent is flagged isTreeNode=true (audited
+        on the parent) when it was not already.
       parameters:
       - description: Parent system UID
         in: path
@@ -6133,7 +6141,9 @@ paths:
       - application/json
       description: Creates a root system, or a child of parentUid (absent responsible/location/zone
         are inherited, parent→child level rules validated). Body uses the PATCH field
-        shapes; name and systemLevel are required. Writes the INSERT audit edge.
+        shapes (incl. optional isTreeNode); name and systemLevel are required. Writes
+        the INSERT audit edge. The parent is flagged isTreeNode=true (audited on the
+        parent) when it was not already.
       parameters:
       - description: System fields (+ optional parentUid)
         in: body

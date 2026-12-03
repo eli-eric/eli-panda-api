@@ -5267,7 +5267,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Partial update (absent key = unchanged, null = clear). Optional lastUpdateTime token; codebooks as {uid}; operators/maintainedBy replace the whole list. A systemLevel change must be an allowed child level of the parent (400 otherwise). Writes the WAS_UPDATED_BY audit edge with the change delta.",
+                "description": "Partial update (absent key = unchanged, null = clear). Optional lastUpdateTime token; codebooks as {uid}; operators/maintainedBy replace the whole list. A systemLevel change must be an allowed child level of the parent (400 otherwise). isTreeNode is a boolean (null = 400); false is refused (400) while the system has non-deleted subsystems. Writes the WAS_UPDATED_BY audit edge with the change delta.",
                 "consumes": [
                     "application/json"
                 ],
@@ -5921,7 +5921,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Creates a child system; responsible, location and zone are inherited from the parent and the parent→child level rules are validated.",
+                "description": "Creates a child system; responsible, location and zone are inherited from the parent and the parent→child level rules are validated. Optional isTreeNode sets the flag on the new system. The parent is flagged isTreeNode=true (audited on the parent) when it was not already.",
                 "consumes": [
                     "application/json"
                 ],
@@ -6089,7 +6089,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Creates a root system, or a child of parentUid (absent responsible/location/zone are inherited, parent→child level rules validated). Body uses the PATCH field shapes; name and systemLevel are required. Writes the INSERT audit edge.",
+                "description": "Creates a root system, or a child of parentUid (absent responsible/location/zone are inherited, parent→child level rules validated). Body uses the PATCH field shapes (incl. optional isTreeNode); name and systemLevel are required. Writes the INSERT audit edge. The parent is flagged isTreeNode=true (audited on the parent) when it was not already.",
                 "consumes": [
                     "application/json"
                 ],
@@ -8197,6 +8197,9 @@ const docTemplate = `{
         "models.CreateSubsystemRequest": {
             "type": "object",
             "properties": {
+                "isTreeNode": {
+                    "type": "boolean"
+                },
                 "name": {
                     "type": "string"
                 },
@@ -9687,6 +9690,9 @@ const docTemplate = `{
                 },
                 "importance": {
                     "$ref": "#/definitions/models.CodebookRef"
+                },
+                "isTreeNode": {
+                    "type": "boolean"
                 },
                 "lastUpdateTime": {
                     "type": "string"
