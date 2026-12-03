@@ -430,7 +430,7 @@ func InsertNewOrderOrderLineQuery(orderUID string, orderLine *models.OrderLine, 
 		result.Parameters["systemUID"] = orderLine.System.UID
 	} else if orderLine.ParentSystem != nil && orderLine.ParentSystem.UID != "" {
 		// Old logic: create new subsystem under parent system
-		result.Query += `MATCH(parentSystem:System{uid: $parentSystemUID})  MERGE(parentSystem)-[:HAS_SUBSYSTEM]->(sys:System{ uid: $newSystemUID, deleted: false, name: $itemName, systemLevel: 'SUBSYSTEMS_AND_PARTS'  })-[:CONTAINS_ITEM]->(itm)  WITH o, ccg, itm, sys `
+		result.Query += `MATCH(parentSystem:System{uid: $parentSystemUID})  MERGE(parentSystem)-[:HAS_SUBSYSTEM]->(sys:System{ uid: $newSystemUID, deleted: false, name: $itemName, systemLevel: 'SUBSYSTEMS_AND_PARTS'  })-[:CONTAINS_ITEM]->(itm) SET parentSystem.isTreeNode = true WITH o, ccg, itm, sys `
 		result.Query += `MATCH(usr:User{uid: $lastUpdateBy}) CREATE(sys)-[:WAS_UPDATED_BY{at: datetime(), action: "CREATE" }]->(usr)  WITH o, ccg, itm, sys `
 		result.Query += `MATCH(f:Facility{code: $facilityCode})  MERGE(sys)-[:BELONGS_TO_FACILITY]->(f) WITH o, ccg, itm `
 
@@ -570,7 +570,7 @@ func UpdateOrderLineQuery(orderUid string, orderLine *models.OrderLine, facility
 			result.Parameters["systemUID"] = orderLine.System.UID
 		} else if orderLine.ParentSystem != nil && orderLine.ParentSystem.UID != "" {
 			// Old logic: create new subsystem under parent system
-			result.Query += `MATCH(parentSystem:System{uid: $parentSystemUID})  MERGE(parentSystem)-[:HAS_SUBSYSTEM]->(sys:System{ uid: $newSystemUID, deleted: false, name: $itemName, systemLevel: 'SUBSYSTEMS_AND_PARTS'  })-[:CONTAINS_ITEM]->(itm)  WITH o, ccg, itm, sys `
+			result.Query += `MATCH(parentSystem:System{uid: $parentSystemUID})  MERGE(parentSystem)-[:HAS_SUBSYSTEM]->(sys:System{ uid: $newSystemUID, deleted: false, name: $itemName, systemLevel: 'SUBSYSTEMS_AND_PARTS'  })-[:CONTAINS_ITEM]->(itm) SET parentSystem.isTreeNode = true WITH o, ccg, itm, sys `
 			result.Query += `MATCH(usr:User{uid: $lastUpdateBy}) CREATE(sys)-[:WAS_UPDATED_BY{at: datetime(), action: "CREATE" }]->(usr)  WITH o, ccg, itm, sys `
 			result.Query += `MATCH(f:Facility{code: $facilityCode})  MERGE(sys)-[:BELONGS_TO_FACILITY]->(f) WITH o, ccg, itm `
 

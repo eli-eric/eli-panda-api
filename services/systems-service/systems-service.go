@@ -2251,7 +2251,8 @@ func (svc *SystemsService) AssignSpareItem(request models.AssignSpareRequest, us
 		addNewParentQuery := helpers.DatabaseQuery{
 			Query: `MATCH (parentSys:System {uid: $parentSystemUid})
                     MATCH (spareSystem:System {uid: $spareSystemUid})
-                    CREATE (parentSys)-[:HAS_SUBSYSTEM]->(spareSystem)`,
+                    CREATE (parentSys)-[:HAS_SUBSYSTEM]->(spareSystem)
+                    SET parentSys.isTreeNode = true`,
 			Parameters: map[string]interface{}{
 				"parentSystemUid": newParentSystemUid,
 				"spareSystemUid":  spareSystemUid,
