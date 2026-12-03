@@ -170,6 +170,7 @@ type SpareSystemRef struct {
 	Name         string                   `json:"name"`
 	SystemCode   *string                  `json:"systemCode"`
 	SystemLevel  *string                  `json:"systemLevel"`
+	SpCoverage   *float64                 `json:"sp_coverage"`
 	ParentPath   []SystemSimpleResponse   `json:"parentPath"`
 	Location     *CodebookRef             `json:"location"`
 	PhysicalItem *SpareSystemPhysicalItem `json:"physicalItem"`
