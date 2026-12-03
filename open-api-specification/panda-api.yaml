@@ -5882,7 +5882,8 @@ paths:
       - Systems
   /v1/system/system-type-group/{uid}:
     delete:
-      description: Deletes a system type group.
+      description: Deletes a system type group. Returns 409 while the group still
+        contains any system type (used or not).
       parameters:
       - description: System type group UID
         in: path

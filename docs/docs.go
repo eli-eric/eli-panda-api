@@ -4799,7 +4799,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Deletes a system type group.",
+                "description": "Deletes a system type group. Returns 409 while the group still contains any system type (used or not).",
                 "tags": [
                     "Systems"
                 ],
