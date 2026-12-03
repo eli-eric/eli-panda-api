@@ -283,3 +283,15 @@ func TestIntegration_TreeNode_LegacyChildPathsFlagTarget(t *testing.T) {
 		})
 	}
 }
+
+func TestIntegration_TreeNode_ResendingCurrentFalseWithChildrenIsNoOp(t *testing.T) {
+	svc, _ := integrationService(t)
+
+	// s-tu has children but no flag yet (pre-migration data): false == current, so no-op
+	before, err := svc.GetSystemDetail("s-tu", "B")
+	require.NoError(t, err)
+	no := false
+	d, err := svc.PatchSystem("s-tu", "B", "u-owner", &models.PatchSystemFields{IsTreeNode: &no})
+	require.NoError(t, err)
+	assert.True(t, d.LastUpdateTime.Equal(*before.LastUpdateTime))
+}

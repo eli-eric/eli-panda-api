@@ -360,20 +360,18 @@ func (svc *SystemsService) buildSystemPlan(session neo4j.Session, current *model
 	return plan, nil
 }
 
-// planTreeNode diffs the isTreeNode flag. Clearing it is refused while the system has
-// non-deleted children (it would still be a tree node, so the flag would lie).
+// planTreeNode diffs the isTreeNode flag. Re-sending the current value is a no-op (even
+// false on an unflagged system with children, i.e. pre-migration data). Clearing a set flag
+// is refused while the system has non-deleted children.
 func planTreeNode(plan *patchPlan, patch *bool, current *models.SystemDetail) error {
-	if patch == nil {
+	if patch == nil || *patch == current.IsTreeNode {
 		return nil
 	}
 	if !*patch && current.Statistics.DirectSubsystemsCount > 0 {
 		return errClearTreeNodeWithChildren()
 	}
-	before := len(plan.changes)
 	plan.changes = helpers.AppendIfChanged(plan.changes, "isTreeNode", helpers.ChangeTypeBoolean, current.IsTreeNode, *patch)
-	if len(plan.changes) > before {
-		plan.scalars["isTreeNode"] = *patch
-	}
+	plan.scalars["isTreeNode"] = *patch
 	return nil
 }
 
