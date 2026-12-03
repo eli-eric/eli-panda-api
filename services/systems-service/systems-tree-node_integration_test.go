@@ -6,7 +6,9 @@ package systemsService
 
 import (
 	"testing"
+	"time"
 
+	"panda/apigateway/helpers"
 	"panda/apigateway/services/systems-service/models"
 
 	"github.com/neo4j/neo4j-go-driver/v4/neo4j"
@@ -74,4 +76,72 @@ func TestIntegration_TreeNode_OnlyDeletedChildrenIsNotTreeNode(t *testing.T) {
 	assert.Nil(t, findHierarchyNode(tree, "s-x"))
 	assert.Contains(t, leafUIDs(t, svc, "s-root"), "s-x")
 	assert.True(t, findHierarchyNode(tree, "s-root").HasLeafChildren, "s-x is a direct leaf of s-root")
+}
+
+func TestIntegration_TreeNode_DetailDefaultsToFalse(t *testing.T) {
+	svc, _ := integrationService(t)
+
+	d, err := svc.GetSystemDetail("s-tu", "B")
+	require.NoError(t, err)
+	assert.False(t, d.IsTreeNode, "missing property reads as false")
+}
+
+func TestIntegration_TreeNode_PatchFalseWithChildrenIs400(t *testing.T) {
+	svc, driver := integrationService(t)
+	runCypher(t, driver, `MATCH (tu:System{uid: 's-tu'}) SET tu.isTreeNode = true`)
+
+	no := false
+	_, err := svc.PatchSystem("s-tu", "B", "u-owner", &models.PatchSystemFields{IsTreeNode: &no})
+	var ve *ValidationError
+	assert.ErrorAs(t, err, &ve)
+	d, err := svc.GetSystemDetail("s-tu", "B")
+	require.NoError(t, err)
+	assert.True(t, d.IsTreeNode)
+}
+
+func TestIntegration_TreeNode_PatchWithoutChildrenIsAudited(t *testing.T) {
+	svc, driver := integrationService(t)
+
+	tu, err := svc.GetSystemDetail("s-tu", "B")
+	require.NoError(t, err)
+	yes, no := true, false
+	d, err := svc.PatchSystem("s-ks", "B", "u-owner", &models.PatchSystemFields{IsTreeNode: &yes})
+	require.NoError(t, err)
+	assert.True(t, d.IsTreeNode)
+	changes := decodeChanges(t, lastAudit(t, driver, "s-ks"))
+	require.Len(t, changes, 1)
+	assert.Equal(t, map[string]interface{}{"field": "isTreeNode", "type": "boolean", "oldValue": false, "newValue": true}, changes[0])
+
+	// re-sending the current value is a no-op
+	same, err := svc.PatchSystem("s-ks", "B", "u-owner", &models.PatchSystemFields{IsTreeNode: &yes})
+	require.NoError(t, err)
+	assert.True(t, same.LastUpdateTime.Equal(*d.LastUpdateTime))
+
+	// stale token rejected, current token accepted
+	_, err = svc.PatchSystem("s-ks", "B", "u-owner", &models.PatchSystemFields{
+		Token: models.PatchToken{Present: true, Value: tu.LastUpdateTime}, IsTreeNode: &no,
+	})
+	assert.ErrorIs(t, err, ErrStaleSystem)
+	d, err = svc.PatchSystem("s-ks", "B", "u-owner", &models.PatchSystemFields{
+		Token: models.PatchToken{Present: true, Value: d.LastUpdateTime}, IsTreeNode: &no,
+	})
+	require.NoError(t, err)
+	assert.False(t, d.IsTreeNode)
+	changes = decodeChanges(t, lastAudit(t, driver, "s-ks"))
+	assert.Equal(t, true, changes[0]["oldValue"])
+	assert.Equal(t, false, changes[0]["newValue"])
+}
+
+func TestIntegration_TreeNode_WriteGuardRejectsClearWithChildren(t *testing.T) {
+	_, driver := integrationService(t)
+
+	// simulate a child added between the pre-check read and the write
+	plan := newPatchPlan()
+	plan.scalars["isTreeNode"] = false
+	tok := time.Date(2026, 1, 1, 10, 0, 0, 123456789, time.UTC)
+	session := driver.NewSession(neo4j.SessionConfig{AccessMode: neo4j.AccessModeWrite})
+	defer session.Close()
+	_, err := helpers.WriteNeo4jAndReturnSingleValue[string](session, PatchSystemQuery("s-tu", "B", "u-owner", &tok, plan, nil, "[]", false))
+	var ve *ValidationError
+	assert.ErrorAs(t, mapWriteError(err), &ve)
 }

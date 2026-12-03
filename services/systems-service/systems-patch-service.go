@@ -33,11 +33,18 @@ func mapWriteError(err error) error {
 	if err != nil && strings.Contains(err.Error(), duplicateSystemCodeMarker) {
 		return helpers.ERR_DUPLICATE_SYSTEM_CODE
 	}
+	if err != nil && strings.Contains(err.Error(), hasChildrenMarker) {
+		return errClearTreeNodeWithChildren()
+	}
 	return err
 }
 
 func validationErr(format string, args ...interface{}) error {
 	return &ValidationError{Msg: fmt.Sprintf(format, args...)}
+}
+
+func errClearTreeNodeWithChildren() error {
+	return validationErr("isTreeNode cannot be set to false while the system has subsystems")
 }
 
 var systemLevels = map[string]struct{}{
@@ -346,7 +353,28 @@ func (svc *SystemsService) buildSystemPlan(session neo4j.Session, current *model
 		}
 	}
 
+	if err := planTreeNode(plan, f.IsTreeNode, current); err != nil {
+		return nil, err
+	}
+
 	return plan, nil
+}
+
+// planTreeNode diffs the isTreeNode flag. Clearing it is refused while the system has
+// non-deleted children (it would still be a tree node, so the flag would lie).
+func planTreeNode(plan *patchPlan, patch *bool, current *models.SystemDetail) error {
+	if patch == nil {
+		return nil
+	}
+	if !*patch && current.Statistics.DirectSubsystemsCount > 0 {
+		return errClearTreeNodeWithChildren()
+	}
+	before := len(plan.changes)
+	plan.changes = helpers.AppendIfChanged(plan.changes, "isTreeNode", helpers.ChangeTypeBoolean, current.IsTreeNode, *patch)
+	if len(plan.changes) > before {
+		plan.scalars["isTreeNode"] = *patch
+	}
+	return nil
 }
 
 func (svc *SystemsService) buildItemPlan(session neo4j.Session, facilityCode string, item *models.SystemDetailPhysicalItem, f *models.PatchPhysicalItemFields) (*patchPlan, error) {

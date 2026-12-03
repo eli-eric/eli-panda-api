@@ -33,6 +33,7 @@ func GetSystemDetailQuery(uid string, facilityCode string) (result helpers.Datab
 		systemCode: sys.systemCode,
 		systemAlias: sys.systemAlias,
 		systemLevel: sys.systemLevel,
+		isTreeNode: coalesce(sys.isTreeNode, false),
 		lastUpdateTime: sys.lastUpdateTime,
 		parentUid: parent.uid,
 		parentPath: parentPath,

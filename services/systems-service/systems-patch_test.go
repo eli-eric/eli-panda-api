@@ -240,3 +240,47 @@ func TestParseCreateSystemPayload(t *testing.T) {
 	_, err = parseCreateSystemPayload(rawBody(t, `{"lastUpdateTime": null}`))
 	assert.Error(t, err, "token is meaningless on create")
 }
+
+func TestParsePatchSystemPayload_IsTreeNode(t *testing.T) {
+	f, err := parsePatchSystemPayload(rawBody(t, `{"isTreeNode": true}`))
+	require.NoError(t, err)
+	require.NotNil(t, f.IsTreeNode)
+	assert.True(t, *f.IsTreeNode)
+
+	f, err = parsePatchSystemPayload(rawBody(t, `{"isTreeNode": false}`))
+	require.NoError(t, err)
+	assert.False(t, *f.IsTreeNode)
+
+	f, err = parsePatchSystemPayload(rawBody(t, `{}`))
+	require.NoError(t, err)
+	assert.Nil(t, f.IsTreeNode, "absent = unchanged")
+
+	_, err = parsePatchSystemPayload(rawBody(t, `{"isTreeNode": null}`))
+	assert.Error(t, err)
+	_, err = parsePatchSystemPayload(rawBody(t, `{"isTreeNode": "yes"}`))
+	assert.Error(t, err)
+}
+
+func TestParseCreateSystemPayload_IsTreeNode(t *testing.T) {
+	f, err := parseCreateSystemPayload(rawBody(t, `{"name": "N", "systemLevel": "TRASH", "isTreeNode": true}`))
+	require.NoError(t, err)
+	assert.True(t, *f.Fields.IsTreeNode)
+}
+
+func TestPatchSystemHandler_NullIsTreeNodeIs400(t *testing.T) {
+	c, rec := patchContext(`{"isTreeNode": null}`)
+	h := &SystemsHandlers{systemsService: &patchServiceMock{}}
+	assert.Equal(t, http.StatusBadRequest, httpCode(t, h.PatchSystem()(c), rec))
+}
+
+func TestPatchSystemQuery_ClearingTreeNodeGuardsLiveChildren(t *testing.T) {
+	plan := newPatchPlan()
+	plan.scalars["isTreeNode"] = false
+	q := PatchSystemQuery("s1", "B", "u1", nil, plan, nil, "[]", false)
+	assert.Contains(t, q.Query, hasChildrenMarker)
+	assert.Contains(t, q.Query, "(s)-[:HAS_SUBSYSTEM]->(:System{deleted: false})")
+
+	plan.scalars["isTreeNode"] = true
+	q = PatchSystemQuery("s1", "B", "u1", nil, plan, nil, "[]", false)
+	assert.NotContains(t, q.Query, hasChildrenMarker)
+}
