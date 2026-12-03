@@ -4799,7 +4799,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Deletes a system type group.",
+                "description": "Deletes a system type group. Returns 409 while the group still contains any system type (used or not).",
                 "tags": [
                     "Systems"
                 ],
@@ -9486,6 +9486,9 @@ const docTemplate = `{
                 "physicalItem": {
                     "$ref": "#/definitions/models.SpareSystemPhysicalItem"
                 },
+                "sp_coverage": {
+                    "type": "number"
+                },
                 "systemCode": {
                     "type": "string"
                 },
@@ -9782,6 +9785,9 @@ const docTemplate = `{
                 },
                 "category": {
                     "$ref": "#/definitions/models.CodebookRef"
+                },
+                "description": {
+                    "type": "string"
                 },
                 "name": {
                     "type": "string"
