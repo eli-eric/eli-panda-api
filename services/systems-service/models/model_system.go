@@ -199,6 +199,8 @@ type SystemHistory struct {
 	Action      string               `json:"action"`
 	Changes     *string              `json:"changes,omitempty"`
 	Detail      *SystemHistoryDetail `json:"detail"`
+	// OutsideResponsibility marks a change made by a user not responsible for the system (soft lock).
+	OutsideResponsibility bool `json:"outsideResponsibility"`
 }
 
 type SystemHistoryDetail struct {
@@ -360,6 +362,23 @@ type EmployeeInfo struct {
 	LastName  *string `json:"lastName,omitempty"`
 	Email     *string `json:"email,omitempty"`
 	Phone     *string `json:"phone,omitempty"`
+}
+
+// CanEditSystemResult is the response of the system edit-guard check: whether the caller may
+// edit the system, plus the responsible users (contacts) resolved by bubbling up HAS_SUBSYSTEM.
+type CanEditSystemResult struct {
+	Result       bool                `json:"result"`
+	Responsibles []SystemResponsible `json:"responsibles"`
+}
+
+// SystemResponsible is a login-capable user responsible for a system (directly via
+// HAS_RESPONSIBLE->Employee->HAS_USER, or via a HAS_RESPONSIBLE_TEAM team membership).
+type SystemResponsible struct {
+	UID       string `json:"uid"`
+	FirstName string `json:"firstName"`
+	LastName  string `json:"lastName"`
+	Username  string `json:"username"`
+	Email     string `json:"email"`
 }
 
 // PhysicalItemDetailExtended contains extended physical item information

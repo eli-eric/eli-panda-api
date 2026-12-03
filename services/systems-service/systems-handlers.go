@@ -26,7 +26,6 @@ type ISystemsHandlers interface {
 	GetSystemDetail() echo.HandlerFunc
 	CreateNewSystem() echo.HandlerFunc
 	CreateNewSystemFromJira() echo.HandlerFunc
-	UpdateSystem() echo.HandlerFunc
 	DeleteSystemRecursive() echo.HandlerFunc
 	GetSystemsWithSearchAndPagination() echo.HandlerFunc
 	GetSystemsHierarchy() echo.HandlerFunc
@@ -38,7 +37,6 @@ type ISystemsHandlers interface {
 	GetSystemsForRelationship() echo.HandlerFunc
 	GetSystemGraphByUid() echo.HandlerFunc
 	GetSystemRelationships() echo.HandlerFunc
-	DeleteSystemRelationship() echo.HandlerFunc
 	CreateNewSystemRelationship() echo.HandlerFunc
 	GetSystemCode() echo.HandlerFunc
 	GetPhysicalItemProperties() echo.HandlerFunc
@@ -70,6 +68,16 @@ type ISystemsHandlers interface {
 	AssignSpareItem() echo.HandlerFunc
 	GetSystemSparePartsDetail() echo.HandlerFunc
 	CreateBatchRelationships() echo.HandlerFunc
+	CanEditSystem() echo.HandlerFunc
+	PatchSystem() echo.HandlerFunc
+	PatchSystemPhysicalItem() echo.HandlerFunc
+	CreateSystem() echo.HandlerFunc
+	CreateSubsystem() echo.HandlerFunc
+	GenerateSystemCode() echo.HandlerFunc
+	DeleteRelationship() echo.HandlerFunc
+	GetSystemSpareParts() echo.HandlerFunc
+	GetPhysicalItemCatalogueProperties() echo.HandlerFunc
+	GetPhysicalItemOrders() echo.HandlerFunc
 }
 
 // NewCommentsHandlers Comments handlers constructor
@@ -173,36 +181,10 @@ func (h *SystemsHandlers) GetSystemImageByUid() echo.HandlerFunc {
 	}
 }
 
-// GetSystemDetail godoc
-// @Summary Get system detail
-// @Description Returns system detail by UID.
-// @Tags Systems
-// @Produce json
-// @Security BearerAuth
-// @Param uid path string true "System UID"
-// @Success 200 {object} models.System
-// @Failure 500 "Internal server error"
-// @Router /v1/system/{uid} [get]
-func (h *SystemsHandlers) GetSystemDetail() echo.HandlerFunc {
-
-	return func(c echo.Context) error {
-
-		uid := c.Param("uid")
-		facilityCode := c.Get("facilityCode").(string)
-		systemDetail, err := h.systemsService.GetSystemDetail(uid, facilityCode)
-
-		if err == nil {
-			return c.JSON(http.StatusOK, systemDetail)
-		} else {
-			log.Error().Msg(err.Error())
-		}
-
-		return echo.ErrInternalServerError
-
-	}
-}
-
 // Swagger documentation for CreateNewSystem
+// Deprecated: use POST /v1/systems (CreateSystem) — this legacy endpoint has no change audit and
+// matches location by code.
+// @Deprecated
 // @Summary Create new system
 // @Description Creates a new system with the given details
 // @Tags Systems
@@ -283,44 +265,6 @@ func (h *SystemsHandlers) CreateNewSystemFromJira() echo.HandlerFunc {
 
 		log.Error().Msg(err.Error())
 		return echo.ErrInternalServerError
-	}
-}
-
-// UpdateSystem godoc
-// @Summary Update system
-// @Description Updates an existing system.
-// @Tags Systems
-// @Accept json
-// @Security BearerAuth
-// @Param uid path string true "System UID"
-// @Param body body models.System true "System"
-// @Success 204 "No content"
-// @Failure 400 "Bad request"
-// @Failure 500 "Internal server error"
-// @Router /v1/system/{uid} [put]
-func (h *SystemsHandlers) UpdateSystem() echo.HandlerFunc {
-
-	return func(c echo.Context) error {
-
-		// lets bind catalogue category data from request body
-		system := new(models.System)
-		err := c.Bind(system)
-		if err == nil {
-
-			facilityCode := c.Get("facilityCode").(string)
-			userUID := c.Get("userUID").(string)
-			system.UID = c.Param("uid")
-
-			err := h.systemsService.UpdateSystem(system, facilityCode, userUID)
-
-			if err == nil {
-				return c.NoContent(http.StatusNoContent)
-			}
-
-			return echo.ErrInternalServerError
-
-		}
-		return helpers.BadRequest(err.Error())
 	}
 }
 
@@ -433,6 +377,18 @@ func (h *SystemsHandlers) GetSystemsHierarchy() echo.HandlerFunc {
 	}
 }
 
+// parseDirectOnlyParam reads the optional directOnly flag shared by both leaves
+// endpoints. Absent means false; anything ParseBool rejects is an error rather than a
+// silent false, so a client sending `directOnly=1` finds out instead of quietly getting
+// the whole subtree back. Mirrors the includeRelationshipStats handling below.
+func parseDirectOnlyParam(c echo.Context) (bool, error) {
+	raw := strings.TrimSpace(c.QueryParam("directOnly"))
+	if raw == "" {
+		return false, nil
+	}
+	return strconv.ParseBool(raw)
+}
+
 // GetSystemLeavesByParentUID godoc
 // @Summary Get leaf systems for a parent
 // @Description Returns a paginated list of leaf systems (systems without subsystems) recursively under the given parent system.
@@ -444,7 +400,9 @@ func (h *SystemsHandlers) GetSystemsHierarchy() echo.HandlerFunc {
 // @Param sorting query string false "Sorting JSON (array of {id, desc})"
 // @Param search query string false "Search text"
 // @Param columnFilter query string false "Column filter JSON"
+// @Param directOnly query bool false "Only leaf systems directly under the parent (excludes descendants deeper than 1 level)"
 // @Success 200 {object} helpers.PaginationResult[models.System]
+// @Failure 400 "Bad request"
 // @Failure 500 "Internal server error"
 // @Router /v1/system/{uid}/leaves [get]
 func (h *SystemsHandlers) GetSystemLeavesByParentUID() echo.HandlerFunc {
@@ -479,7 +437,12 @@ func (h *SystemsHandlers) GetSystemLeavesByParentUID() echo.HandlerFunc {
 		filter := c.QueryParam("columnFilter")
 		json.Unmarshal([]byte(filter), &filterObject)
 
-		items, err := h.systemsService.GetSystemLeavesByParentUID(parentUID, facilityCode, search, pagingObject, sortingObject, filterObject)
+		directOnly, err := parseDirectOnlyParam(c)
+		if err != nil {
+			return helpers.BadRequest("invalid directOnly")
+		}
+
+		items, err := h.systemsService.GetSystemLeavesByParentUID(parentUID, facilityCode, search, pagingObject, sortingObject, filterObject, directOnly)
 		if err == nil {
 			return c.JSON(http.StatusOK, items)
 		}
@@ -498,7 +461,9 @@ func (h *SystemsHandlers) GetSystemLeavesByParentUID() echo.HandlerFunc {
 // @Param uid path string true "Parent system UID"
 // @Param search query string false "Search text"
 // @Param columnFilter query string false "Column filter JSON"
+// @Param directOnly query bool false "Only leaf systems directly under the parent (excludes descendants deeper than 1 level)"
 // @Success 200 {object} map[string]int64
+// @Failure 400 "Bad request"
 // @Failure 500 "Internal server error"
 // @Router /v1/system/{uid}/leaves/count [get]
 func (h *SystemsHandlers) GetSystemLeavesByParentUIDCount() echo.HandlerFunc {
@@ -511,7 +476,12 @@ func (h *SystemsHandlers) GetSystemLeavesByParentUIDCount() echo.HandlerFunc {
 		filter := c.QueryParam("columnFilter")
 		json.Unmarshal([]byte(filter), &filterObject)
 
-		count, err := h.systemsService.GetSystemLeavesByParentUIDCount(parentUID, facilityCode, search, filterObject)
+		directOnly, err := parseDirectOnlyParam(c)
+		if err != nil {
+			return helpers.BadRequest("invalid directOnly")
+		}
+
+		count, err := h.systemsService.GetSystemLeavesByParentUIDCount(parentUID, facilityCode, search, filterObject, directOnly)
 		if err == nil {
 			return c.JSON(http.StatusOK, map[string]int64{"count": count})
 		}
@@ -579,9 +549,24 @@ func (h *SystemsHandlers) GetSystemsForControlsSystems() echo.HandlerFunc {
 	}
 }
 
+// systemCodesClientError maps the user-input errors of the system code endpoints to a 400 with a
+// readable message. It returns nil when the error is not caused by the request.
+func systemCodesClientError(err error) error {
+	if errors.Is(err, ErrMissingDefaultParentSystem) {
+		// the sentinel message, not err.Error(), so wrapping cannot leak internals to the client
+		return helpers.BadRequest(ErrMissingDefaultParentSystem.Error() + " (set it on the zone via PUT /v1/zones/{uid})")
+	}
+	if errors.Is(err, helpers.ERR_INVALID_INPUT) {
+		return helpers.BadRequest(strings.TrimSuffix(err.Error(), ": "+helpers.ERR_INVALID_INPUT.Error()))
+	}
+
+	return nil
+}
+
 // Swagger documentation for GetNewSystemCodesPreview
 // @Summary Preview new system codes
 // @Description Generates a preview of the next N system codes for a given system type and zone without creating any systems.
+// @Description Returns 400 when the zone has no default parent system, so the client can block the create up front.
 // @Tags Systems
 // @Produce json
 // @Security BearerAuth
@@ -624,13 +609,11 @@ func (h *SystemsHandlers) GetNewSystemCodesPreview() echo.HandlerFunc {
 			return c.JSON(http.StatusOK, result)
 		}
 
+		if clientErr := systemCodesClientError(err); clientErr != nil {
+			return clientErr
+		}
+
 		log.Error().Msg(err.Error())
-		if err == helpers.ERR_INVALID_INPUT {
-			return helpers.BadRequest(err.Error())
-		}
-		if strings.Contains(err.Error(), "missing default parent system") {
-			return helpers.BadRequest(err.Error())
-		}
 		return echo.ErrInternalServerError
 	}
 }
@@ -638,6 +621,7 @@ func (h *SystemsHandlers) GetNewSystemCodesPreview() echo.HandlerFunc {
 // Swagger documentation for SaveNewSystemCodes
 // @Summary Create new systems with generated system codes
 // @Description Creates a batch of new systems with generated system codes for the given system type and zone. System name is set to the generated system code.
+// @Description The new systems are created under the zone's default parent system; when the zone has none, 400 is returned (set it via PUT /v1/zones/{uid}).
 // @Tags Systems
 // @Accept json
 // @Produce json
@@ -666,10 +650,11 @@ func (h *SystemsHandlers) SaveNewSystemCodes() echo.HandlerFunc {
 			return c.JSON(http.StatusCreated, result)
 		}
 
-		log.Error().Msg(err.Error())
-		if err == helpers.ERR_INVALID_INPUT {
-			return helpers.BadRequest(err.Error())
+		if clientErr := systemCodesClientError(err); clientErr != nil {
+			return clientErr
 		}
+
+		log.Error().Msg(err.Error())
 		return echo.ErrInternalServerError
 	}
 }
@@ -936,41 +921,6 @@ func (h *SystemsHandlers) GetSystemRelationships() echo.HandlerFunc {
 			log.Error().Msg(err.Error())
 			return echo.ErrInternalServerError
 		}
-	}
-}
-
-// DeleteSystemRelationship godoc
-// @Summary Delete system relationship
-// @Description Deletes a system relationship by relationship UID.
-// @Tags Systems
-// @Security BearerAuth
-// @Param uid path string true "Relationship UID"
-// @Success 204 "No content"
-// @Failure 500 "Internal server error"
-// @Router /v1/system/relationship/{uid} [delete]
-func (h *SystemsHandlers) DeleteSystemRelationship() echo.HandlerFunc {
-
-	return func(c echo.Context) error {
-
-		//get userUID
-		userUID := c.Get("userUID").(string)
-		//get uid path param
-		uid := c.Param("uid")
-		//convert uid to int64
-		uidInt64, err := strconv.ParseInt(uid, 10, 64)
-
-		if err != nil {
-			log.Error().Msg(err.Error())
-			return echo.ErrInternalServerError
-		}
-
-		err = h.systemsService.DeleteSystemRelationship(uidInt64, userUID)
-
-		if err == nil {
-			return c.NoContent(http.StatusNoContent)
-		}
-
-		return echo.ErrInternalServerError
 	}
 }
 

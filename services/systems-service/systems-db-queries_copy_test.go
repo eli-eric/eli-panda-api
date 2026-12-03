@@ -130,3 +130,16 @@ func TestValidateSystemCopyRequest_Nil(t *testing.T) {
 	assert.NotNil(t, err)
 	assert.Contains(t, err.Error(), "missing request")
 }
+
+func TestCopySystemsQuery_TreeNodeFlag(t *testing.T) {
+	query := CopySystemsQuery(&models.SystemCopyRequest{SourceSystemUID: "src-uid", DestinationSystemUID: "dst-uid"}, "ELI", "user-123")
+
+	assert.Contains(t, query.Query, "c.isTreeNode = n.isTreeNode", "copies carry the source flag")
+	assert.Contains(t, query.Query, "SET destination.isTreeNode = true", "destination becomes a tree node")
+}
+
+func TestMoveSystemsQuery_FlagsTarget(t *testing.T) {
+	query := MoveSystemsQuery(&models.SystemsMovement{TargetParentSystemUid: "t", SystemsToMoveUids: []string{"a"}}, "user-123")
+
+	assert.Contains(t, query.Query, "SET newParent.isTreeNode = true")
+}

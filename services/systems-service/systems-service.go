@@ -31,20 +31,27 @@ type ISystemsService interface {
 	GetZonesCodebook(facilityCode string, searchString string, filter *[]helpers.Filter) (result []codebookModels.Codebook, err error)
 	GetSubSystemsByParentUID(parentUID string, facilityCode string) (result []models.System, err error)
 	GetSystemImageByUid(uid string) (imageBase64 string, err error)
-	GetSystemDetail(uid string, facilityCode string) (result models.System, err error)
+	GetSystemDetail(uid string, facilityCode string) (models.SystemDetail, error)
+	PatchSystem(uid, facilityCode, userUID string, fields *models.PatchSystemFields) (models.SystemDetail, error)
+	PatchSystemPhysicalItem(uid, facilityCode, userUID string, fields *models.PatchPhysicalItemFields) (models.SystemDetail, error)
+	CreateSystem(facilityCode, userUID string, fields *models.CreateSystemFields) (models.SystemDetail, error)
+	CreateSubsystem(parentUID, facilityCode, userUID string, req *models.CreateSubsystemRequest) (models.SystemDetail, error)
+	GenerateSystemCode(uid, facilityCode, userUID string, token models.PatchToken) (models.SystemDetail, error)
+	DeleteRelationship(fromUID, relType, toUID, facilityCode, userUID string) error
+	GetSystemSpareParts(uid, facilityCode string) (models.SystemSparePartsResponse, error)
+	GetPhysicalItemCatalogueProperties(itemUID, facilityCode string) (models.PhysicalItemCatalogueProperties, error)
+	GetPhysicalItemOrders(itemUID, facilityCode string) (models.PhysicalItemOrders, error)
 	CreateNewSystem(system *models.System, facilityCode string, userUID string) (uid string, err error)
 	CreateNewSystemFromJira(facilityCode string, userUID string, userRoles []string, request *models.JiraSystemImportRequest) (result string, err error)
-	UpdateSystem(newSystem *models.System, facilityCode string, userUID string) (err error)
 	DeleteSystemRecursive(uid, userUid string) (err error)
 	GetSystemsAutocompleteCodebook(searchText string, limit int, facilityCode string, filter *[]helpers.Filter) (result []codebookModels.Codebook, err error)
 	GetSystemsWithSearchAndPagination(search string, facilityCode string, pagination *helpers.Pagination, sorting *[]helpers.Sorting, filering *[]helpers.ColumnFilter) (result helpers.PaginationResult[models.System], err error)
 	GetSystemsHierarchy(facilityCode string) (result []models.SystemHierarchyNode, err error)
-	GetSystemLeavesByParentUID(parentUID string, facilityCode string, search string, pagination *helpers.Pagination, sorting *[]helpers.Sorting, filtering *[]helpers.ColumnFilter) (result helpers.PaginationResult[models.System], err error)
-	GetSystemLeavesByParentUIDCount(parentUID string, facilityCode string, search string, filtering *[]helpers.ColumnFilter) (count int64, err error)
+	GetSystemLeavesByParentUID(parentUID string, facilityCode string, search string, pagination *helpers.Pagination, sorting *[]helpers.Sorting, filtering *[]helpers.ColumnFilter, directOnly bool) (result helpers.PaginationResult[models.System], err error)
+	GetSystemLeavesByParentUIDCount(parentUID string, facilityCode string, search string, filtering *[]helpers.ColumnFilter, directOnly bool) (count int64, err error)
 	GetSystemGraphByUid(uid string, facilityCode string, options models.SystemGraphQueryOptions) (result models.SystemGraphResponse, err error)
 	GetSystemsForRelationship(search string, facilityCode string, pagination *helpers.Pagination, sorting *[]helpers.Sorting, filering *[]helpers.ColumnFilter, systemFromUid string, relationTypeCode string) (result helpers.PaginationResult[models.System], err error)
 	GetSystemRelationships(uid string) (result []models.SystemRelationship, err error)
-	DeleteSystemRelationship(uid int64, userUID string) (err error)
 	CreateNewSystemRelationship(newRelationship *models.SystemRelationshipRequest, facilityCode string, userUID string) (relId int64, err error)
 	GetSystemCode(systemTypeUid, zoneUID, locationUID, parentUID, facilityCode string) (result string, err error)
 	GetPhysicalItemProperties(physicalItemUid string) (result []models.PhysicalItemDetail, err error)
@@ -82,11 +89,17 @@ type ISystemsService interface {
 	GetPhysicalItemsBySystemUidRecursive(systemUid string) (result []models.SystemPhysicalItemInfo, err error)
 	AssignSpareItem(request models.AssignSpareRequest, userUID string) (models.AssignSpareResponse, error)
 	CreateBatchRelationships(request *models.BatchRelationshipRequest, facilityCode, userUID string) (models.BatchRelationshipResponse, error)
+	CanEditSystem(systemUID, userUID string) (models.CanEditSystemResult, error)
 }
 
 var (
 	errSourceSystemNotFound      = errors.New("source system not found")
 	errDestinationSystemNotFound = errors.New("destination system not found")
+
+	// ErrMissingDefaultParentSystem is returned when the selected zone has no
+	// HAS_DEFAULT_PARENT_SYSTEM relationship, so generated systems have nowhere to be created.
+	// Set it via PUT /v1/zones/{uid} (defaultParentSystemUid).
+	ErrMissingDefaultParentSystem = errors.New("missing default parent system for selected zone")
 )
 
 // Create new security service instance
@@ -252,14 +265,6 @@ func (svc *SystemsService) GetSystemImageByUid(uid string) (result string, err e
 	return result, err
 }
 
-func (svc *SystemsService) GetSystemDetail(uid string, facilityCode string) (result models.System, err error) {
-
-	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
-	result, err = helpers.GetNeo4jSingleRecordAndMapToStruct[models.System](session, SystemDetailQuery(uid, facilityCode))
-
-	return result, err
-}
-
 func (svc *SystemsService) CreateNewSystem(system *models.System, facilityCode string, userUID string) (uid string, err error) {
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
@@ -299,38 +304,17 @@ func (svc *SystemsService) CreateNewSystemFromJira(facilityCode string, userUID 
 	return result, err
 }
 
-func (svc *SystemsService) UpdateSystem(system *models.System, facilityCode string, userUID string) (err error) {
-
-	if system != nil {
-		session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
-
-		oldSystem, err := helpers.GetNeo4jSingleRecordAndMapToStruct[models.System](session, SystemDetailQuery(system.UID, facilityCode))
-
-		if err == nil {
-			_, err = helpers.WriteNeo4jAndReturnSingleValue[string](session, UpdateSystemQuery(system, &oldSystem, facilityCode, userUID))
-		}
-
-		if err != nil {
-			log.Info().Msg(err.Error())
-		}
-		// we will do that later, more precise
-		// else {
-		// 	go func() {
-		// 		helpers.LogDBHistory(session, oldSystem.UID, oldSystem, system, userUID, helpers.DB_LOG_UPDATE)
-		// 	}()
-		// }
-
-	} else {
-		err = helpers.ERR_INVALID_INPUT
-	}
-	return err
-}
-
 func (svc *SystemsService) DeleteSystemRecursive(uid, userUid string) (err error) {
 
-	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	outside, err := svc.isOutsideResponsibility(uid, userUid)
+	if err != nil {
+		return err
+	}
 
-	query := DeleteSystemByUidQuery(uid, userUid)
+	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close()
+
+	query := DeleteSystemByUidQuery(uid, userUid, outside)
 	err = helpers.WriteNeo4jAndReturnNothing(session, query)
 
 	return err
@@ -564,21 +548,23 @@ func (svc *SystemsService) GetSystemsHierarchy(facilityCode string) (result []mo
 	return result, nil
 }
 
-func (svc *SystemsService) GetSystemLeavesByParentUID(parentUID string, facilityCode string, search string, pagination *helpers.Pagination, sorting *[]helpers.Sorting, filtering *[]helpers.ColumnFilter) (result helpers.PaginationResult[models.System], err error) {
+func (svc *SystemsService) GetSystemLeavesByParentUID(parentUID string, facilityCode string, search string, pagination *helpers.Pagination, sorting *[]helpers.Sorting, filtering *[]helpers.ColumnFilter, directOnly bool) (result helpers.PaginationResult[models.System], err error) {
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
 
-	query := GetSystemLeavesByParentUIDQuery(parentUID, facilityCode, search, pagination, sorting, filtering)
+	query := GetSystemLeavesByParentUIDQuery(parentUID, facilityCode, search, pagination, sorting, filtering, directOnly)
 	items, err := helpers.GetNeo4jArrayOfNodes[models.System](session, query)
-	totalCount, _ := helpers.GetNeo4jSingleRecordSingleValue[int64](session, GetSystemLeavesByParentUIDCountQuery(parentUID, facilityCode, search, filtering))
+	// directOnly must match the list query, otherwise the page count is computed over
+	// the full descendant set while the rows come from the direct children only.
+	totalCount, _ := helpers.GetNeo4jSingleRecordSingleValue[int64](session, GetSystemLeavesByParentUIDCountQuery(parentUID, facilityCode, search, filtering, directOnly))
 
 	result = helpers.GetPaginationResult(items, int64(totalCount), err)
 	return result, err
 }
 
-func (svc *SystemsService) GetSystemLeavesByParentUIDCount(parentUID string, facilityCode string, search string, filtering *[]helpers.ColumnFilter) (count int64, err error) {
+func (svc *SystemsService) GetSystemLeavesByParentUIDCount(parentUID string, facilityCode string, search string, filtering *[]helpers.ColumnFilter, directOnly bool) (count int64, err error) {
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
 
-	count, err = helpers.GetNeo4jSingleRecordSingleValue[int64](session, GetSystemLeavesByParentUIDCountQuery(parentUID, facilityCode, search, filtering))
+	count, err = helpers.GetNeo4jSingleRecordSingleValue[int64](session, GetSystemLeavesByParentUIDCountQuery(parentUID, facilityCode, search, filtering, directOnly))
 
 	return count, err
 }
@@ -1011,28 +997,20 @@ func (svc *SystemsService) GetSystemRelationships(uid string) (result []models.S
 	return result, err
 }
 
-func (svc *SystemsService) DeleteSystemRelationship(uid int64, userUID string) (err error) {
-
-	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
-
-	query := DeleteSystemRelationshipQuery(uid, userUID)
-	err = helpers.WriteNeo4jAndReturnNothing(session, query)
-
-	if err != nil {
-		log.Info().Msg(err.Error())
-	}
-
-	return err
-}
-
 func (svc *SystemsService) CreateNewSystemRelationship(newRelationship *models.SystemRelationshipRequest, facilityCode string, userUID string) (relId int64, err error) {
 
 	if newRelationship.RelationTypeCode != "IS_SPARE_FOR" {
 		return 0, fmt.Errorf("only IS_SPARE_FOR is supported on this endpoint; use /v1/system/relationships/batch for other types: %w", helpers.ERR_INVALID_INPUT)
 	}
 
+	outside, err := svc.outsideResponsibilityByUID(userUID, newRelationship.SystemFromUID, newRelationship.SystemToUID)
+	if err != nil {
+		return 0, err
+	}
+
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
-	relId, err = helpers.WriteNeo4jAndReturnSingleValue[int64](session, CreateNewSystemRelationshipQuery(newRelationship, facilityCode, userUID))
+	defer session.Close()
+	relId, err = helpers.WriteNeo4jAndReturnSingleValue[int64](session, CreateNewSystemRelationshipQuery(newRelationship, facilityCode, userUID, outside))
 
 	if err != nil {
 		log.Info().Msg(err.Error())
@@ -1152,23 +1130,35 @@ func (svc *SystemsService) GetSystemCode(systemTypeUid, zoneUID, locationUID, pa
 	return result, err
 }
 
+// invalidSystemCodesInput marks an error as caused by user input so the handlers can turn it
+// into a 400 with a readable message instead of a bare 500.
+func invalidSystemCodesInput(message string) error {
+	return fmt.Errorf("%s: %w", message, helpers.ERR_INVALID_INPUT)
+}
+
 func (svc *SystemsService) getSystemCodePrefixAndSerialLength(session neo4j.Session, systemTypeUid, zoneUID, locationUID, facilityCode string) (systemCodePrefix string, serialNumberLength int, err error) {
 
 	if systemTypeUid == "" {
-		return "", 0, errors.New("missing system type")
+		return "", 0, invalidSystemCodesInput("missing system type")
 	}
 
 	mask, err := helpers.GetNeo4jSingleRecordSingleValue[string](session, GetSystemTypeMask(systemTypeUid, facilityCode))
 	if err != nil {
+		if errors.Is(err, helpers.ERR_NO_ROWS) {
+			return "", 0, invalidSystemCodesInput("system type not found")
+		}
 		return "", 0, err
 	}
 
 	if !strings.Contains(mask, SYSTEM_CODE_GENERATE_SERIAL_PREFIX) {
-		return "", 0, errors.New("missing serial number information")
+		return "", 0, invalidSystemCodesInput("system type has no system code mask with a serial number for this facility")
 	}
 
 	systemTypeCode, err := helpers.GetNeo4jSingleRecordSingleValue[string](session, GetSystemTypeCode(systemTypeUid))
 	if err != nil {
+		if errors.Is(err, helpers.ERR_NO_ROWS) {
+			return "", 0, invalidSystemCodesInput("system type not found")
+		}
 		return "", 0, err
 	}
 
@@ -1176,14 +1166,20 @@ func (svc *SystemsService) getSystemCodePrefixAndSerialLength(session neo4j.Sess
 
 	if strings.Contains(mask, SYSTEM_CODE_GENERATE_ZONE_CODE) || strings.Contains(mask, SYSTEM_CODE_GENERATE_ZONE_NAME) || strings.Contains(mask, SYSTEM_CODE_GENERATE_SUB_ZONE_CODE) {
 		if zoneUID == "" {
-			return "", 0, errors.New("missing zone")
+			return "", 0, invalidSystemCodesInput("missing zone")
 		}
 		zoneCode, err := helpers.GetNeo4jSingleRecordSingleValue[string](session, GetZoneCode(zoneUID))
 		if err != nil {
+			if errors.Is(err, helpers.ERR_NO_ROWS) {
+				return "", 0, invalidSystemCodesInput("zone not found")
+			}
 			return "", 0, err
 		}
 		zoneName, err := helpers.GetNeo4jSingleRecordSingleValue[string](session, GetZoneName(zoneUID))
 		if err != nil {
+			if errors.Is(err, helpers.ERR_NO_ROWS) {
+				return "", 0, invalidSystemCodesInput("zone not found")
+			}
 			return "", 0, err
 		}
 		subZoneCode, err := helpers.GetNeo4jSingleRecordSingleValue[string](session, GetSubZoneCode(zoneUID))
@@ -1198,7 +1194,7 @@ func (svc *SystemsService) getSystemCodePrefixAndSerialLength(session neo4j.Sess
 
 	if strings.Contains(mask, SYSTEM_CODE_GENERATE_LOCATION_CODE) || strings.Contains(mask, SYSTEM_CODE_GENERATE_LOCATION_NAME) {
 		if locationUID == "" {
-			return "", 0, errors.New("missing location")
+			return "", 0, invalidSystemCodesInput("missing location")
 		}
 		locationCode, err := helpers.GetNeo4jSingleRecordSingleValue[string](session, GetLocationCode(locationUID))
 		if err != nil {
@@ -1215,7 +1211,7 @@ func (svc *SystemsService) getSystemCodePrefixAndSerialLength(session neo4j.Sess
 
 	if strings.Contains(mask, SYSTEM_CODE_GENERATE_FACILITY_CODE) {
 		if facilityCode == "" {
-			return "", 0, errors.New("missing facility")
+			return "", 0, invalidSystemCodesInput("missing facility")
 		}
 		mask = strings.ReplaceAll(mask, SYSTEM_CODE_GENERATE_FACILITY_CODE, facilityCode)
 	}
@@ -1244,16 +1240,39 @@ func (svc *SystemsService) GetSystemsForControlsSystems(facilityCode string, pag
 	return result, err
 }
 
+// checkZoneHasDefaultParentSystem returns ErrMissingDefaultParentSystem when the zone has no
+// system to create generated systems under. It can be set via PUT /v1/zones/{uid}.
+func (svc *SystemsService) checkZoneHasDefaultParentSystem(session neo4j.Session, zoneUID string, facilityCode string) error {
+	count, err := helpers.GetNeo4jSingleRecordSingleValue[int64](session, CheckZoneHasDefaultParentSystemQuery(zoneUID, facilityCode))
+	if err != nil {
+		// no rows means the zone itself is unknown in this facility, not that it lacks a parent
+		if errors.Is(err, helpers.ERR_NO_ROWS) {
+			return invalidSystemCodesInput("zone not found")
+		}
+		return err
+	}
+	if count == 0 {
+		return ErrMissingDefaultParentSystem
+	}
+
+	return nil
+}
+
 func (svc *SystemsService) GetNewSystemCodesPreview(systemTypeUID string, zoneUID string, batch int, facilityCode string) (result []models.SystemCodesResult, err error) {
 
 	if batch <= 0 {
-		return nil, helpers.ERR_INVALID_INPUT
+		return nil, invalidSystemCodesInput("batch must be greater than zero")
 	}
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
 
 	prefix, serialLen, err := svc.getSystemCodePrefixAndSerialLength(session, systemTypeUID, zoneUID, "", facilityCode)
 	if err != nil {
+		return nil, err
+	}
+
+	// preview and save must agree on what is creatable, so the same precondition is checked here
+	if err = svc.checkZoneHasDefaultParentSystem(session, zoneUID, facilityCode); err != nil {
 		return nil, err
 	}
 
@@ -1267,10 +1286,10 @@ func (svc *SystemsService) GetNewSystemCodesPreview(systemTypeUID string, zoneUI
 func (svc *SystemsService) SaveNewSystemCodes(request *models.SystemCodesRequest, facilityCode string, userUID string) (result []models.SystemCodesResult, err error) {
 
 	if request == nil || request.SystemType == nil || request.Zone == nil {
-		return nil, helpers.ERR_INVALID_INPUT
+		return nil, invalidSystemCodesInput("systemType and zone are required")
 	}
 	if request.Batch <= 0 {
-		return nil, helpers.ERR_INVALID_INPUT
+		return nil, invalidSystemCodesInput("batch must be greater than zero")
 	}
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
@@ -1280,14 +1299,19 @@ func (svc *SystemsService) SaveNewSystemCodes(request *models.SystemCodesRequest
 		return nil, err
 	}
 
+	// fail early with a readable message instead of letting the apoc.util.validate in the write query abort
+	if err = svc.checkZoneHasDefaultParentSystem(session, request.Zone.UID, facilityCode); err != nil {
+		return nil, err
+	}
+
 	query := SaveNewSystemCodesQuery(request.SystemType.UID, request.Zone.UID, prefix, serialLen, request.Batch, facilityCode, userUID)
 	result, err = helpers.WriteNeo4jAndReturnArrayOfNodes[models.SystemCodesResult](session, query)
 	if err != nil {
 		//log the error
 		log.Error().Msg(fmt.Sprintf("Error saving new system codes: %v", err))
-		// translate APOC validation error into a stable message for API client
-		if strings.Contains(err.Error(), "missing default parent system for selected zone") {
-			return nil, errors.New("missing default parent system for selected zone")
+		// backstop: the default parent system may have been removed between the check above and the write
+		if strings.Contains(err.Error(), ErrMissingDefaultParentSystem.Error()) {
+			return nil, ErrMissingDefaultParentSystem
 		}
 	}
 
@@ -1640,10 +1664,15 @@ func (svc *SystemsService) CreateBatchRelationships(request *models.BatchRelatio
 		}
 	}
 
+	outside, err := svc.outsideResponsibilityByUID(userUID, allUids...)
+	if err != nil {
+		return response, err
+	}
+
 	// execute batch query
 	results, err := helpers.WriteNeo4jAndReturnArrayOfNodes[models.BatchRelPairResult](
 		session,
-		CreateBatchRelationshipsQuery(pairs, request.RelationshipType, facilityCode, userUID),
+		CreateBatchRelationshipsQuery(pairs, request.RelationshipType, facilityCode, userUID, outside),
 	)
 	if err != nil {
 		log.Error().Msg(err.Error())
@@ -2220,12 +2249,15 @@ func (svc *SystemsService) AssignSpareItem(request models.AssignSpareRequest, us
 
 		// Add new parent relationship
 		addNewParentQuery := helpers.DatabaseQuery{
-			Query: `MATCH (parentSys:System {uid: $parentSystemUid})
+			Query: `MATCH (u:User {uid: $userUid})
+                    MATCH (parentSys:System {uid: $parentSystemUid})
                     MATCH (spareSystem:System {uid: $spareSystemUid})
-                    CREATE (parentSys)-[:HAS_SUBSYSTEM]->(spareSystem)`,
+                    CREATE (parentSys)-[:HAS_SUBSYSTEM]->(spareSystem)
+                    ` + helpers.MarkTreeNodeCypher("parentSys", "u", "null"),
 			Parameters: map[string]interface{}{
 				"parentSystemUid": newParentSystemUid,
 				"spareSystemUid":  spareSystemUid,
+				"userUid":         userUID,
 			},
 		}
 		queries = append(queries, addNewParentQuery)

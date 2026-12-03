@@ -162,6 +162,15 @@ definitions:
       targetUid:
         type: string
     type: object
+  models.CanEditSystemResult:
+    properties:
+      responsibles:
+        items:
+          $ref: '#/definitions/models.SystemResponsible'
+        type: array
+      result:
+        type: boolean
+    type: object
   models.CatalogueCategory:
     properties:
       code:
@@ -195,12 +204,20 @@ definitions:
     properties:
       defaultValue:
         type: string
+      groupUid:
+        description: |-
+          GroupUID is the parent group a property belongs to. Populated on grouped-property
+          reads (so edit flows can discover the current group without the full category-detail
+          payload); nil for physical properties, which are attached directly to the category.
+        type: string
       listOfValues:
         items:
           type: string
         type: array
       name:
         type: string
+      order:
+        type: integer
       type:
         $ref: '#/definitions/models.CatalogueCategoryPropertyType'
       uid:
@@ -212,6 +229,8 @@ definitions:
     properties:
       name:
         type: string
+      order:
+        type: integer
       properties:
         items:
           $ref: '#/definitions/models.CatalogueCategoryProperty'
@@ -313,6 +332,17 @@ definitions:
       uid:
         type: string
     type: object
+  models.CataloguePropertyGroup:
+    properties:
+      key:
+        type: string
+      name:
+        type: string
+      properties:
+        items:
+          $ref: '#/definitions/models.ResolvedCatalogueProperty'
+        type: array
+    type: object
   models.CatalogueServiceType:
     properties:
       category:
@@ -367,6 +397,15 @@ definitions:
       uid:
         type: string
     type: object
+  models.CodebookRef:
+    properties:
+      code:
+        type: string
+      name:
+        type: string
+      uid:
+        type: string
+    type: object
   models.CodebookResponse:
     properties:
       data:
@@ -394,6 +433,22 @@ definitions:
       roleEdit:
         type: string
       type:
+        type: string
+    type: object
+  models.ConflictResponse:
+    properties:
+      code:
+        type: string
+      message:
+        type: string
+    type: object
+  models.CreateSubsystemRequest:
+    properties:
+      isTreeNode:
+        type: boolean
+      name:
+        type: string
+      systemLevel:
         type: string
     type: object
   models.CronJobHistory:
@@ -431,6 +486,13 @@ definitions:
       lastName:
         type: string
       phone:
+        type: string
+      uid:
+        type: string
+    type: object
+  models.EmployeeRef:
+    properties:
+      name:
         type: string
       uid:
         type: string
@@ -733,6 +795,15 @@ definitions:
       uid:
         type: string
     type: object
+  models.PhysicalItemCatalogueProperties:
+    properties:
+      groups:
+        items:
+          $ref: '#/definitions/models.CataloguePropertyGroup'
+        type: array
+      hasOverriddenProperties:
+        type: boolean
+    type: object
   models.PhysicalItemDetail:
     properties:
       property:
@@ -785,6 +856,39 @@ definitions:
       sourceSystemUid:
         type: string
       systemName:
+        type: string
+    type: object
+  models.PhysicalItemOrder:
+    properties:
+      isDelivered:
+        type: boolean
+      name:
+        type: string
+      orderDate:
+        type: string
+      uid:
+        type: string
+    type: object
+  models.PhysicalItemOrders:
+    properties:
+      order:
+        $ref: '#/definitions/models.PhysicalItemOrder'
+      serviceItems:
+        items:
+          $ref: '#/definitions/models.PhysicalItemServiceRef'
+        type: array
+    type: object
+  models.PhysicalItemServiceRef:
+    properties:
+      created:
+        type: string
+      isDelivered:
+        type: boolean
+      name:
+        type: string
+      order:
+        $ref: '#/definitions/models.PhysicalItemOrder'
+      uid:
         type: string
     type: object
   models.Publication:
@@ -1032,6 +1136,23 @@ definitions:
       uid:
         type: string
     type: object
+  models.ResolvedCatalogueProperty:
+    properties:
+      isOverridden:
+        type: boolean
+      name:
+        type: string
+      serviceValue:
+        type: string
+      type:
+        type: string
+      uid:
+        type: string
+      unit:
+        type: string
+      value:
+        type: string
+    type: object
   models.ResponsiblePersonsInfo:
     properties:
       maintainer:
@@ -1128,6 +1249,20 @@ definitions:
       uid:
         type: string
     type: object
+  models.SpareRelationRef:
+    properties:
+      coverage:
+        type: number
+      system:
+        $ref: '#/definitions/models.SpareSystemRef'
+    type: object
+  models.SpareSystemCatalogRef:
+    properties:
+      catalogueNumber:
+        type: string
+      uid:
+        type: string
+    type: object
   models.SpareSystemInfo:
     properties:
       description:
@@ -1144,6 +1279,43 @@ definitions:
         type: string
       uid:
         type: string
+    type: object
+  models.SpareSystemPhysicalItem:
+    properties:
+      catalogueItem:
+        $ref: '#/definitions/models.SpareSystemCatalogRef'
+      eun:
+        type: string
+      itemUsage:
+        $ref: '#/definitions/models.CodebookRef'
+      uid:
+        type: string
+    type: object
+  models.SpareSystemRef:
+    properties:
+      location:
+        $ref: '#/definitions/models.CodebookRef'
+      name:
+        type: string
+      parentPath:
+        items:
+          $ref: '#/definitions/models.SystemSimpleResponse'
+        type: array
+      physicalItem:
+        $ref: '#/definitions/models.SpareSystemPhysicalItem'
+      systemCode:
+        type: string
+      systemLevel:
+        type: string
+      uid:
+        type: string
+    type: object
+  models.SyncEmployeesResult:
+    properties:
+      errorCount:
+        type: integer
+      savedCount:
+        type: integer
     type: object
   models.System:
     properties:
@@ -1200,6 +1372,11 @@ definitions:
       zone:
         $ref: '#/definitions/models.Codebook'
     type: object
+  models.SystemCodeGenerateRequest:
+    properties:
+      lastUpdateTime:
+        type: string
+    type: object
   models.SystemCodeRequest:
     properties:
       parentUid:
@@ -1252,6 +1429,82 @@ definitions:
       sourceSystemUid:
         type: string
     type: object
+  models.SystemDetail:
+    properties:
+      attribute:
+        $ref: '#/definitions/models.CodebookRef'
+      description:
+        type: string
+      importance:
+        $ref: '#/definitions/models.CodebookRef'
+      isTreeNode:
+        type: boolean
+      lastUpdateTime:
+        type: string
+      location:
+        $ref: '#/definitions/models.CodebookRef'
+      maintainedBy:
+        items:
+          $ref: '#/definitions/models.EmployeeRef'
+        type: array
+      miniImageUrl:
+        items:
+          type: string
+        type: array
+      minimalSpareParstCount:
+        type: number
+      name:
+        type: string
+      operators:
+        items:
+          $ref: '#/definitions/models.EmployeeRef'
+        type: array
+      owner:
+        $ref: '#/definitions/models.EmployeeRef'
+      parentPath:
+        items:
+          $ref: '#/definitions/models.SystemPathItem'
+        type: array
+      parentUid:
+        type: string
+      physicalItem:
+        $ref: '#/definitions/models.SystemDetailPhysicalItem'
+      responsible:
+        $ref: '#/definitions/models.EmployeeRef'
+      responsibleTeam:
+        $ref: '#/definitions/models.CodebookRef'
+      sp_coverage:
+        type: number
+      sparePartsCoverageSum:
+        type: number
+      statistics:
+        $ref: '#/definitions/models.SystemDetailStatistics'
+      systemAlias:
+        type: string
+      systemCode:
+        type: string
+      systemLevel:
+        type: string
+      systemType:
+        $ref: '#/definitions/models.CodebookRef'
+      uid:
+        type: string
+      zone:
+        $ref: '#/definitions/models.CodebookRef'
+    type: object
+  models.SystemDetailCatalogueItem:
+    properties:
+      catalogueNumber:
+        type: string
+      category:
+        $ref: '#/definitions/models.CodebookRef'
+      name:
+        type: string
+      supplier:
+        $ref: '#/definitions/models.CodebookRef'
+      uid:
+        type: string
+    type: object
   models.SystemDetailInfo:
     properties:
       description:
@@ -1284,6 +1537,48 @@ definitions:
         type: string
       uid:
         type: string
+    type: object
+  models.SystemDetailPhysicalItem:
+    properties:
+      catalogueItem:
+        $ref: '#/definitions/models.SystemDetailCatalogueItem'
+      conditionStatus:
+        $ref: '#/definitions/models.CodebookRef'
+      currency:
+        type: string
+      eun:
+        type: string
+      itemUsage:
+        $ref: '#/definitions/models.CodebookRef'
+      name:
+        type: string
+      notes:
+        type: string
+      price:
+        type: number
+      printEUN:
+        type: boolean
+      serialNumber:
+        type: string
+      uid:
+        type: string
+    type: object
+  models.SystemDetailStatistics:
+    properties:
+      directSubsystemsCount:
+        type: integer
+      minimalSpareParstCount:
+        type: number
+      sp_coverage:
+        type: number
+      sparePartsCount:
+        type: integer
+      sparePartsCoverageSum:
+        type: number
+      sparesForCount:
+        type: integer
+      subsystemsCount:
+        type: integer
     type: object
   models.SystemGraphLink:
     properties:
@@ -1394,6 +1689,10 @@ definitions:
         $ref: '#/definitions/models.SystemHistoryDetail'
       historyType:
         type: string
+      outsideResponsibility:
+        description: OutsideResponsibility marks a change made by a user not responsible
+          for the system (soft lock).
+        type: boolean
       uid:
         type: string
     type: object
@@ -1404,6 +1703,15 @@ definitions:
       systemName:
         type: string
       systemUid:
+        type: string
+    type: object
+  models.SystemPathItem:
+    properties:
+      name:
+        type: string
+      systemLevel:
+        type: string
+      uid:
         type: string
     type: object
   models.SystemPhysicalItemInfo:
@@ -1435,6 +1743,19 @@ definitions:
       systemFromUid:
         type: string
       systemToUid:
+        type: string
+    type: object
+  models.SystemResponsible:
+    properties:
+      email:
+        type: string
+      firstName:
+        type: string
+      lastName:
+        type: string
+      uid:
+        type: string
+      username:
         type: string
     type: object
   models.SystemSimpleInfo:
@@ -1481,6 +1802,23 @@ definitions:
         $ref: '#/definitions/models.CodebookInfo'
       zone:
         $ref: '#/definitions/models.CodebookInfo'
+    type: object
+  models.SystemSparePartsResponse:
+    properties:
+      minimalSpareParstCount:
+        type: number
+      sp_coverage:
+        type: number
+      spareFor:
+        items:
+          $ref: '#/definitions/models.SpareRelationRef'
+        type: array
+      spareParts:
+        items:
+          $ref: '#/definitions/models.SpareRelationRef'
+        type: array
+      sparePartsCoverageSum:
+        type: number
     type: object
   models.SystemStatistics:
     properties:
@@ -1546,6 +1884,85 @@ definitions:
           type: string
         type: array
       targetParentSystemUid:
+        type: string
+    type: object
+  models.Team:
+    properties:
+      code:
+        type: string
+      description:
+        type: string
+      name:
+        type: string
+      uid:
+        type: string
+    type: object
+  models.TeamCreateRequest:
+    properties:
+      code:
+        type: string
+      description:
+        type: string
+      name:
+        type: string
+    type: object
+  models.TeamDetail:
+    properties:
+      code:
+        type: string
+      description:
+        type: string
+      members:
+        items:
+          $ref: '#/definitions/models.TeamMember'
+        type: array
+      name:
+        type: string
+      uid:
+        type: string
+    type: object
+  models.TeamListItem:
+    properties:
+      code:
+        type: string
+      description:
+        type: string
+      memberCount:
+        type: integer
+      name:
+        type: string
+      uid:
+        type: string
+    type: object
+  models.TeamMember:
+    properties:
+      email:
+        type: string
+      firstName:
+        type: string
+      isEnabled:
+        type: boolean
+      lastName:
+        type: string
+      uid:
+        type: string
+      username:
+        type: string
+    type: object
+  models.TeamMembersRequest:
+    properties:
+      userUids:
+        items:
+          type: string
+        type: array
+    type: object
+  models.TeamUpdateRequest:
+    properties:
+      code:
+        type: string
+      description:
+        type: string
+      name:
         type: string
     type: object
   models.UserAuthInfo:
@@ -1719,6 +2136,8 @@ definitions:
     properties:
       code:
         type: string
+      defaultParentSystem:
+        $ref: '#/definitions/models.Codebook'
       name:
         type: string
       notes:
@@ -1731,6 +2150,11 @@ definitions:
   models.ZoneCreateRequest:
     properties:
       code:
+        type: string
+      defaultParentSystemUid:
+        description: |-
+          DefaultParentSystemUID is the uid of the System new system codes are created under.
+          nil = not set, non-empty = set.
         type: string
       name:
         type: string
@@ -1753,6 +2177,11 @@ definitions:
   models.ZoneUpdateRequest:
     properties:
       code:
+        type: string
+      defaultParentSystemUid:
+        description: |-
+          DefaultParentSystemUID is tri-state like ParentUID:
+          nil = preserve current value, "" = detach, non-empty = set.
         type: string
       name:
         type: string
@@ -1918,7 +2347,8 @@ paths:
     post:
       consumes:
       - application/json
-      description: Creates a new catalogue category.
+      description: 'Disabled: the category tree is frozen, so new categories cannot
+        be created. Always returns 403.'
       parameters:
       - description: Catalogue category
         in: body
@@ -1929,15 +2359,11 @@ paths:
       produces:
       - application/json
       responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/models.CatalogueCategory'
-        "500":
-          description: Internal server error
+        "403":
+          description: Creating catalogue categories is disabled
       security:
       - BearerAuth: []
-      summary: Create catalogue category
+      summary: Create catalogue category (disabled)
       tags:
       - Catalogue
   /v1/catalogue/category/{uid}:
@@ -1987,6 +2413,43 @@ paths:
       summary: Get catalogue category detail
       tags:
       - Catalogue
+    patch:
+      consumes:
+      - application/json
+      description: |-
+        JSON Merge Patch on category scalar fields (name, code, systemType).
+        Image is out of scope — handled via Minio separately.
+        Only keys present in the body are modified. systemType null clears the relationship.
+      parameters:
+      - description: Category UID
+        in: path
+        name: uid
+        required: true
+        type: string
+      - description: Partial category payload
+        in: body
+        name: body
+        required: true
+        schema:
+          type: object
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.CatalogueCategory'
+        "400":
+          description: Bad Request — malformed body or unknown systemType UID
+        "404":
+          description: Not Found — category does not exist
+        "500":
+          description: Internal server error
+      security:
+      - BearerAuth: []
+      summary: Partially update catalogue category
+      tags:
+      - Catalogue
     put:
       consumes:
       - application/json
@@ -2019,8 +2482,8 @@ paths:
       - Catalogue
   /v1/catalogue/category/{uid}/copy:
     post:
-      description: Copies a catalogue category (including descendants) and returns
-        the new root UID.
+      description: 'Disabled: the category tree is frozen, so copying categories is
+        not allowed. Always returns 403.'
       parameters:
       - description: Category UID
         in: path
@@ -2028,17 +2491,190 @@ paths:
         required: true
         type: string
       produces:
-      - text/plain
+      - application/json
+      responses:
+        "403":
+          description: Creating catalogue categories is disabled
+      security:
+      - BearerAuth: []
+      summary: Copy catalogue category recursively (disabled)
+      tags:
+      - Catalogue
+  /v1/catalogue/category/{uid}/group:
+    post:
+      consumes:
+      - application/json
+      description: Create a new property group under a category. Order is optional
+        — server auto-assigns max(siblings)+10 if omitted.
+      parameters:
+      - description: Category UID
+        in: path
+        name: uid
+        required: true
+        type: string
+      - description: Group payload (name required)
+        in: body
+        name: body
+        required: true
+        schema:
+          type: object
+      produces:
+      - application/json
       responses:
         "201":
           description: Created
           schema:
-            type: string
+            $ref: '#/definitions/models.CatalogueCategoryPropertyGroup'
+        "400":
+          description: Bad Request — malformed body or missing name
+        "404":
+          description: Not Found — category does not exist
         "500":
           description: Internal server error
       security:
       - BearerAuth: []
-      summary: Copy catalogue category recursively
+      summary: Create catalogue category group
+      tags:
+      - Catalogue
+  /v1/catalogue/category/{uid}/group/{gid}:
+    delete:
+      description: Delete a group and its properties. Blocked with 409 if any property
+        under this group is referenced by a catalogue item.
+      parameters:
+      - description: Category UID
+        in: path
+        name: uid
+        required: true
+        type: string
+      - description: Group UID
+        in: path
+        name: gid
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "404":
+          description: Not Found
+        "409":
+          description: Conflict — at least one property in this group has item values
+        "500":
+          description: Internal server error
+      security:
+      - BearerAuth: []
+      summary: Delete catalogue category group
+      tags:
+      - Catalogue
+    get:
+      description: Returns a single group scoped to a category. 404 if the group doesn't
+        belong to the given category.
+      parameters:
+      - description: Category UID
+        in: path
+        name: uid
+        required: true
+        type: string
+      - description: Group UID
+        in: path
+        name: gid
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.CatalogueCategoryPropertyGroup'
+        "404":
+          description: Not Found
+        "500":
+          description: Internal server error
+      security:
+      - BearerAuth: []
+      summary: Get a single catalogue category group
+      tags:
+      - Catalogue
+    patch:
+      consumes:
+      - application/json
+      description: Partially update a group's name and/or order. Flat URL — the server
+        validates group belongs to the given category.
+      parameters:
+      - description: Category UID
+        in: path
+        name: uid
+        required: true
+        type: string
+      - description: Group UID
+        in: path
+        name: gid
+        required: true
+        type: string
+      - description: Patch group payload
+        in: body
+        name: body
+        required: true
+        schema:
+          type: object
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.CatalogueCategoryPropertyGroup'
+        "400":
+          description: Bad Request — malformed body
+        "404":
+          description: Not Found — category or group does not exist, or group does
+            not belong to this category
+        "500":
+          description: Internal server error
+      security:
+      - BearerAuth: []
+      summary: Update catalogue category group
+      tags:
+      - Catalogue
+  /v1/catalogue/category/{uid}/group/{gid}/property:
+    post:
+      consumes:
+      - application/json
+      description: Create a new property in a group under a category. type.uid required;
+        unit, listOfValues, defaultValue, order are optional.
+      parameters:
+      - description: Category UID
+        in: path
+        name: uid
+        required: true
+        type: string
+      - description: Group UID
+        in: path
+        name: gid
+        required: true
+        type: string
+      - description: Property payload
+        in: body
+        name: body
+        required: true
+        schema:
+          type: object
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/models.CatalogueCategoryProperty'
+        "400":
+          description: Bad Request — missing/invalid fields or unknown type/unit UID
+        "404":
+          description: Not Found — category or group does not exist
+        "500":
+          description: Internal server error
+      security:
+      - BearerAuth: []
+      summary: Create catalogue category property
       tags:
       - Catalogue
   /v1/catalogue/category/{uid}/image:
@@ -2089,6 +2725,138 @@ paths:
       summary: Get catalogue category physical item properties
       tags:
       - Catalogue
+  /v1/catalogue/category/{uid}/physical-property:
+    post:
+      consumes:
+      - application/json
+      description: Physical properties are default-value templates attached directly
+        to the category (no group). type.uid required.
+      parameters:
+      - description: Category UID
+        in: path
+        name: uid
+        required: true
+        type: string
+      - description: Physical property payload
+        in: body
+        name: body
+        required: true
+        schema:
+          type: object
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/models.CatalogueCategoryProperty'
+        "400":
+          description: Bad Request — missing/invalid fields or unknown type/unit UID
+        "404":
+          description: Not Found — category does not exist
+        "500":
+          description: Internal server error
+      security:
+      - BearerAuth: []
+      summary: Create physical item property on a category
+      tags:
+      - Catalogue
+  /v1/catalogue/category/{uid}/physical-property/{pid}:
+    delete:
+      description: Physicals aren't referenced by items, so delete never returns 409
+        — always 204 on success.
+      parameters:
+      - description: Category UID
+        in: path
+        name: uid
+        required: true
+        type: string
+      - description: Physical property UID
+        in: path
+        name: pid
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "404":
+          description: Not Found
+        "500":
+          description: Internal server error
+      security:
+      - BearerAuth: []
+      summary: Delete physical item property
+      tags:
+      - Catalogue
+    get:
+      description: Returns a single physical property attached to a category.
+      parameters:
+      - description: Category UID
+        in: path
+        name: uid
+        required: true
+        type: string
+      - description: Physical property UID
+        in: path
+        name: pid
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.CatalogueCategoryProperty'
+        "404":
+          description: Not Found
+        "500":
+          description: Internal server error
+      security:
+      - BearerAuth: []
+      summary: Get a single physical item property
+      tags:
+      - Catalogue
+    patch:
+      consumes:
+      - application/json
+      description: Partial update — same fields as regular property minus groupUid
+        (physicals don't belong to groups).
+      parameters:
+      - description: Category UID
+        in: path
+        name: uid
+        required: true
+        type: string
+      - description: Physical property UID
+        in: path
+        name: pid
+        required: true
+        type: string
+      - description: Patch payload
+        in: body
+        name: body
+        required: true
+        schema:
+          type: object
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.CatalogueCategoryProperty'
+        "400":
+          description: Bad Request
+        "404":
+          description: Not Found
+        "500":
+          description: Internal server error
+      security:
+      - BearerAuth: []
+      summary: Update physical item property
+      tags:
+      - Catalogue
   /v1/catalogue/category/{uid}/properties:
     get:
       description: Returns category properties; optionally enriched for a given item
@@ -2117,6 +2885,107 @@ paths:
       security:
       - BearerAuth: []
       summary: Get catalogue category properties
+      tags:
+      - Catalogue
+  /v1/catalogue/category/{uid}/property/{pid}:
+    delete:
+      description: Delete a property. Blocked with 409 if any catalogue item references
+        the property.
+      parameters:
+      - description: Category UID
+        in: path
+        name: uid
+        required: true
+        type: string
+      - description: Property UID
+        in: path
+        name: pid
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "404":
+          description: Not Found
+        "409":
+          description: Conflict — property has item values; clear them first via item
+            PATCH
+        "500":
+          description: Internal server error
+      security:
+      - BearerAuth: []
+      summary: Delete catalogue category property
+      tags:
+      - Catalogue
+    get:
+      description: Returns a single property scoped to a category. 404 if the property
+        doesn't belong to this category.
+      parameters:
+      - description: Category UID
+        in: path
+        name: uid
+        required: true
+        type: string
+      - description: Property UID
+        in: path
+        name: pid
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.CatalogueCategoryProperty'
+        "404":
+          description: Not Found
+        "500":
+          description: Internal server error
+      security:
+      - BearerAuth: []
+      summary: Get a single catalogue category property
+      tags:
+      - Catalogue
+    patch:
+      consumes:
+      - application/json
+      description: 'Partial update. Optional fields: name, defaultValue, listOfValues,
+        order, type, unit, groupUid (move).'
+      parameters:
+      - description: Category UID
+        in: path
+        name: uid
+        required: true
+        type: string
+      - description: Property UID
+        in: path
+        name: pid
+        required: true
+        type: string
+      - description: Patch property payload
+        in: body
+        name: body
+        required: true
+        schema:
+          type: object
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.CatalogueCategoryProperty'
+        "400":
+          description: Bad Request — malformed body or unknown ref UID
+        "404":
+          description: Not Found — category or property does not exist, or property
+            does not belong to this category
+        "500":
+          description: Internal server error
+      security:
+      - BearerAuth: []
+      summary: Update catalogue category property
       tags:
       - Catalogue
   /v1/catalogue/item:
@@ -2186,6 +3055,46 @@ paths:
       security:
       - BearerAuth: []
       summary: Get catalogue item detail
+      tags:
+      - Catalogue
+    patch:
+      consumes:
+      - application/json
+      description: |-
+        Applies a partial update to a catalogue item. Only fields present in the JSON body are modified.
+        Required: lastUpdateTime (for conflict detection). Supported keys: name, catalogueNumber, description, manufacturerUrl, manufacturerNumber, supplier, category, details.
+        Scalar fields set to JSON null are cleared. Missing keys are left untouched. Details are merged (no deletion); send value:null to clear a single detail's value.
+      parameters:
+      - description: Catalogue item UID
+        in: path
+        name: uid
+        required: true
+        type: string
+      - description: Partial catalogue item payload
+        in: body
+        name: body
+        required: true
+        schema:
+          type: object
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.CatalogueItem'
+        "400":
+          description: Bad Request — malformed body, missing lastUpdateTime, or unknown
+            supplier/category/property UID
+        "404":
+          description: Not Found — catalogue item does not exist
+        "409":
+          description: Conflict — lastUpdateTime mismatch or concurrent update detected
+        "500":
+          description: Internal server error
+      security:
+      - BearerAuth: []
+      summary: Partially update catalogue item
       tags:
       - Catalogue
     put:
@@ -2693,6 +3602,26 @@ paths:
       security:
       - BearerAuth: []
       summary: Get cron job history
+      tags:
+      - Cron
+  /v1/cron/sync-employees:
+    post:
+      description: Runs the ELI Beamlines employees sync immediately (normally scheduled
+        daily at 02:00). The run is recorded in the cron job history.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.SyncEmployeesResult'
+        "409":
+          description: Sync is already running
+        "502":
+          description: Employees could not be fetched from HR (OKBase)
+      security:
+      - BearerAuth: []
+      summary: Run employees sync from HR (OKBase) manually
       tags:
       - Cron
   /v1/files/link/{parentUid}:
@@ -3449,6 +4378,58 @@ paths:
       summary: Get order statuses
       tags:
       - Orders
+  /v1/physical-item/{uid}/catalogue-properties:
+    get:
+      description: Catalogue properties grouped by property group with the latest
+        service-item overrides applied.
+      parameters:
+      - description: Physical item UID
+        in: path
+        name: uid
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.PhysicalItemCatalogueProperties'
+        "404":
+          description: Item not found
+        "500":
+          description: Internal server error
+      security:
+      - BearerAuth: []
+      summary: Get resolved catalogue properties of a physical item
+      tags:
+      - Systems
+  /v1/physical-item/{uid}/orders:
+    get:
+      description: The order the item was delivered by and its service items (newest
+        first).
+      parameters:
+      - description: Physical item UID
+        in: path
+        name: uid
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.PhysicalItemOrders'
+        "404":
+          description: Item not found
+        "500":
+          description: Internal server error
+      security:
+      - BearerAuth: []
+      summary: Get orders of a physical item
+      tags:
+      - Systems
   /v1/physical-item/{uid}/properties:
     get:
       description: Returns physical item properties by physical item UID.
@@ -4040,6 +5021,7 @@ paths:
     post:
       consumes:
       - application/json
+      deprecated: true
       description: Creates a new system with the given details
       parameters:
       - description: System details
@@ -4153,7 +5135,8 @@ paths:
       tags:
       - Systems
     get:
-      description: Returns system detail by UID.
+      description: Returns the full system detail (codebooks, people, physical item,
+        statistics, concurrency token).
       parameters:
       - description: System UID
         in: path
@@ -4166,7 +5149,9 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/models.System'
+            $ref: '#/definitions/models.SystemDetail'
+        "404":
+          description: System not found
         "500":
           description: Internal server error
       security:
@@ -4174,32 +5159,73 @@ paths:
       summary: Get system detail
       tags:
       - Systems
-    put:
+    patch:
       consumes:
       - application/json
-      description: Updates an existing system.
+      description: Partial update (absent key = unchanged, null = clear). Optional
+        lastUpdateTime token; codebooks as {uid}; operators/maintainedBy replace the
+        whole list. A systemLevel change must be an allowed child level of the parent
+        (400 otherwise). isTreeNode is a boolean (null = 400); false is refused (400)
+        while the system has non-deleted subsystems. Writes the WAS_UPDATED_BY audit
+        edge with the change delta.
       parameters:
       - description: System UID
         in: path
         name: uid
         required: true
         type: string
-      - description: System
+      - description: Partial system fields
         in: body
         name: body
         required: true
         schema:
-          $ref: '#/definitions/models.System'
+          type: object
+      produces:
+      - application/json
       responses:
-        "204":
-          description: No content
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.SystemDetail'
         "400":
           description: Bad request
+        "404":
+          description: System not found
+        "409":
+          description: STALE or DUPLICATE_SYSTEM_CODE
+          schema:
+            $ref: '#/definitions/models.ConflictResponse'
         "500":
           description: Internal server error
       security:
       - BearerAuth: []
-      summary: Update system
+      summary: Patch system
+      tags:
+      - Systems
+  /v1/system/{uid}/can-edit:
+    get:
+      description: Returns whether the caller may edit the system (responsibility
+        bubbles up HAS_SUBSYSTEM) and the responsible users to contact.
+      parameters:
+      - description: System UID
+        in: path
+        name: uid
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.CanEditSystemResult'
+        "404":
+          description: System not found
+        "500":
+          description: Internal server error
+      security:
+      - BearerAuth: []
+      summary: Can the current user edit this system
       tags:
       - Systems
   /v1/system/{uid}/graph:
@@ -4345,6 +5371,11 @@ paths:
         in: query
         name: columnFilter
         type: string
+      - description: Only leaf systems directly under the parent (excludes descendants
+          deeper than 1 level)
+        in: query
+        name: directOnly
+        type: boolean
       produces:
       - application/json
       responses:
@@ -4352,6 +5383,8 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/helpers.PaginationResult-models_System'
+        "400":
+          description: Bad request
         "500":
           description: Internal server error
       security:
@@ -4377,6 +5410,11 @@ paths:
         in: query
         name: columnFilter
         type: string
+      - description: Only leaf systems directly under the parent (excludes descendants
+          deeper than 1 level)
+        in: query
+        name: directOnly
+        type: boolean
       produces:
       - application/json
       responses:
@@ -4386,11 +5424,54 @@ paths:
             additionalProperties:
               type: integer
             type: object
+        "400":
+          description: Bad request
         "500":
           description: Internal server error
       security:
       - BearerAuth: []
       summary: Get recursive leaf systems count for a parent
+      tags:
+      - Systems
+  /v1/system/{uid}/physical-item:
+    patch:
+      consumes:
+      - application/json
+      description: Partial update of the contained item (serialNumber, notes, itemUsage,
+        conditionStatus). Uses the system lastUpdateTime token; audit is recorded
+        on the system.
+      parameters:
+      - description: System UID
+        in: path
+        name: uid
+        required: true
+        type: string
+      - description: Partial physical item fields
+        in: body
+        name: body
+        required: true
+        schema:
+          type: object
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.SystemDetail'
+        "400":
+          description: Bad request
+        "404":
+          description: System or physical item not found
+        "409":
+          description: STALE
+          schema:
+            $ref: '#/definitions/models.ConflictResponse'
+        "500":
+          description: Internal server error
+      security:
+      - BearerAuth: []
+      summary: Patch the physical item of a system
       tags:
       - Systems
   /v1/system/{uid}/relationships:
@@ -4416,6 +5497,67 @@ paths:
       security:
       - BearerAuth: []
       summary: Get system relationships
+      tags:
+      - Systems
+  /v1/system/{uid}/relationships/{type}/{otherUid}:
+    delete:
+      description: Removes (uid)-[type]->(otherUid). Only functional relationship
+        types; IS_SPARE_FOR also recalculates affected coverages. Audited on both
+        systems.
+      parameters:
+      - description: Start system UID
+        in: path
+        name: uid
+        required: true
+        type: string
+      - description: Relationship type
+        in: path
+        name: type
+        required: true
+        type: string
+      - description: End system UID
+        in: path
+        name: otherUid
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No content
+        "400":
+          description: Relationship type not removable
+        "404":
+          description: Relationship not found
+        "500":
+          description: Internal server error
+      security:
+      - BearerAuth: []
+      summary: Delete system relationship
+      tags:
+      - Systems
+  /v1/system/{uid}/spare-parts:
+    get:
+      description: Spare parts for the system (inbound IS_SPARE_FOR) and systems it
+        is a spare for, with coverage.
+      parameters:
+      - description: System UID
+        in: path
+        name: uid
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.SystemSparePartsResponse'
+        "404":
+          description: System not found
+        "500":
+          description: Internal server error
+      security:
+      - BearerAuth: []
+      summary: Get system spare parts
       tags:
       - Systems
   /v1/system/{uid}/spare-parts-detail:
@@ -4452,6 +5594,83 @@ paths:
       security:
       - BearerAuth: []
       summary: Get system spare parts detail
+      tags:
+      - Systems
+  /v1/system/{uid}/subsystems:
+    post:
+      consumes:
+      - application/json
+      description: Creates a child system; responsible, location and zone are inherited
+        from the parent and the parent→child level rules are validated. Optional isTreeNode
+        sets the flag on the new system. The parent is flagged isTreeNode=true (audited
+        on the parent) when it was not already.
+      parameters:
+      - description: Parent system UID
+        in: path
+        name: uid
+        required: true
+        type: string
+      - description: Subsystem
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/models.CreateSubsystemRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/models.SystemDetail'
+        "400":
+          description: Bad request
+        "404":
+          description: Parent not found
+        "500":
+          description: Internal server error
+      security:
+      - BearerAuth: []
+      summary: Create subsystem
+      tags:
+      - Systems
+  /v1/system/{uid}/system-code:
+    post:
+      consumes:
+      - application/json
+      description: Generates a code from the system's type/zone/location/parent and
+        saves it atomically (token check, uniqueness, audit).
+      parameters:
+      - description: System UID
+        in: path
+        name: uid
+        required: true
+        type: string
+      - description: Optional token
+        in: body
+        name: body
+        schema:
+          $ref: '#/definitions/models.SystemCodeGenerateRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.SystemDetail'
+        "400":
+          description: System has no system type
+        "404":
+          description: System not found
+        "409":
+          description: STALE or DUPLICATE_SYSTEM_CODE
+          schema:
+            $ref: '#/definitions/models.ConflictResponse'
+        "500":
+          description: Internal server error
+      security:
+      - BearerAuth: []
+      summary: Generate and save system code
       tags:
       - Systems
   /v1/system/by-eun/{eun}:
@@ -4510,24 +5729,6 @@ paths:
       tags:
       - Systems
   /v1/system/relationship/{uid}:
-    delete:
-      description: Deletes a system relationship by relationship UID.
-      parameters:
-      - description: Relationship UID
-        in: path
-        name: uid
-        required: true
-        type: string
-      responses:
-        "204":
-          description: No content
-        "500":
-          description: Internal server error
-      security:
-      - BearerAuth: []
-      summary: Delete system relationship
-      tags:
-      - Systems
     post:
       consumes:
       - application/json
@@ -4935,6 +6136,43 @@ paths:
       summary: Get systems
       tags:
       - Systems
+    post:
+      consumes:
+      - application/json
+      description: Creates a root system, or a child of parentUid (absent responsible/location/zone
+        are inherited, parent→child level rules validated). Body uses the PATCH field
+        shapes (incl. optional isTreeNode); name and systemLevel are required. Writes
+        the INSERT audit edge. The parent is flagged isTreeNode=true (audited on the
+        parent) when it was not already.
+      parameters:
+      - description: System fields (+ optional parentUid)
+        in: body
+        name: body
+        required: true
+        schema:
+          type: object
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/models.SystemDetail'
+        "400":
+          description: Bad request
+        "404":
+          description: Parent not found
+        "409":
+          description: DUPLICATE_SYSTEM_CODE
+          schema:
+            $ref: '#/definitions/models.ConflictResponse'
+        "500":
+          description: Internal server error
+      security:
+      - BearerAuth: []
+      summary: Create system
+      tags:
+      - Systems
   /v1/systems/copy:
     put:
       consumes:
@@ -5212,9 +6450,9 @@ paths:
     post:
       consumes:
       - application/json
-      description: Creates a batch of new systems with generated system codes for
-        the given system type and zone. System name is set to the generated system
-        code.
+      description: |-
+        Creates a batch of new systems with generated system codes for the given system type and zone. System name is set to the generated system code.
+        The new systems are created under the zone's default parent system; when the zone has none, 400 is returned (set it via PUT /v1/zones/{uid}).
       parameters:
       - description: System codes request
         in: body
@@ -5242,8 +6480,9 @@ paths:
       - Systems
   /v1/systems/system-codes/preview:
     get:
-      description: Generates a preview of the next N system codes for a given system
-        type and zone without creating any systems.
+      description: |-
+        Generates a preview of the next N system codes for a given system type and zone without creating any systems.
+        Returns 400 when the zone has no default parent system, so the client can block the create up front.
       parameters:
       - description: System type UID
         in: query
@@ -5311,6 +6550,297 @@ paths:
       summary: Get all zones
       tags:
       - Systems
+  /v1/teams:
+    get:
+      description: Get all teams for the current facility (flat list with member counts)
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/models.TeamListItem'
+            type: array
+        "500":
+          description: Internal Server Error
+      security:
+      - BearerAuth: []
+      summary: Get all teams
+      tags:
+      - Teams
+    post:
+      consumes:
+      - application/json
+      description: Create a new team (name required; code optional but unique per
+        facility)
+      parameters:
+      - description: Team
+        in: body
+        name: team
+        required: true
+        schema:
+          $ref: '#/definitions/models.TeamCreateRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/models.Team'
+        "400":
+          description: Bad Request
+        "500":
+          description: Internal Server Error
+      security:
+      - BearerAuth: []
+      summary: Create team
+      tags:
+      - Teams
+  /v1/teams/{uid}:
+    delete:
+      description: Hard delete a team. Rejected with 409 if Systems or Room Cards
+        still reference it.
+      parameters:
+      - description: uid
+        in: path
+        name: uid
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+        "404":
+          description: Not Found
+        "409":
+          description: Conflict
+        "500":
+          description: Internal Server Error
+      security:
+      - BearerAuth: []
+      summary: Delete team
+      tags:
+      - Teams
+    get:
+      description: Get a team with its full member list
+      parameters:
+      - description: uid
+        in: path
+        name: uid
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.TeamDetail'
+        "404":
+          description: Not Found
+        "500":
+          description: Internal Server Error
+      security:
+      - BearerAuth: []
+      summary: Get team by uid
+      tags:
+      - Teams
+    patch:
+      consumes:
+      - application/json
+      description: Partial update of team params (absent key = unchanged; explicit
+        null = clear)
+      parameters:
+      - description: uid
+        in: path
+        name: uid
+        required: true
+        type: string
+      - description: Partial team fields
+        in: body
+        name: team
+        required: true
+        schema:
+          type: object
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.Team'
+        "400":
+          description: Bad Request
+        "404":
+          description: Not Found
+        "500":
+          description: Internal Server Error
+      security:
+      - BearerAuth: []
+      summary: Patch team
+      tags:
+      - Teams
+    put:
+      consumes:
+      - application/json
+      description: Full replace of team name/code/description
+      parameters:
+      - description: uid
+        in: path
+        name: uid
+        required: true
+        type: string
+      - description: Team
+        in: body
+        name: team
+        required: true
+        schema:
+          $ref: '#/definitions/models.TeamUpdateRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.Team'
+        "400":
+          description: Bad Request
+        "404":
+          description: Not Found
+        "500":
+          description: Internal Server Error
+      security:
+      - BearerAuth: []
+      summary: Update team
+      tags:
+      - Teams
+  /v1/teams/{uid}/members:
+    post:
+      consumes:
+      - application/json
+      description: Add one or more users to a team (idempotent). All uids must be
+        users in the facility.
+      parameters:
+      - description: team uid
+        in: path
+        name: uid
+        required: true
+        type: string
+      - description: User uids
+        in: body
+        name: members
+        required: true
+        schema:
+          $ref: '#/definitions/models.TeamMembersRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.TeamDetail'
+        "400":
+          description: Bad Request
+        "404":
+          description: Not Found
+        "500":
+          description: Internal Server Error
+      security:
+      - BearerAuth: []
+      summary: Add team members
+      tags:
+      - Teams
+    put:
+      consumes:
+      - application/json
+      description: Replace the entire member set of a team with the supplied user
+        uids (add + remove diff).
+      parameters:
+      - description: team uid
+        in: path
+        name: uid
+        required: true
+        type: string
+      - description: User uids
+        in: body
+        name: members
+        required: true
+        schema:
+          $ref: '#/definitions/models.TeamMembersRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.TeamDetail'
+        "400":
+          description: Bad Request
+        "404":
+          description: Not Found
+        "500":
+          description: Internal Server Error
+      security:
+      - BearerAuth: []
+      summary: Replace team members
+      tags:
+      - Teams
+  /v1/teams/{uid}/members/{userUid}:
+    delete:
+      description: Remove a single user from a team. Idempotent (200 even if the user
+        was not a member).
+      parameters:
+      - description: team uid
+        in: path
+        name: uid
+        required: true
+        type: string
+      - description: user uid
+        in: path
+        name: userUid
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.TeamDetail'
+        "404":
+          description: Not Found
+        "500":
+          description: Internal Server Error
+      security:
+      - BearerAuth: []
+      summary: Remove a team member
+      tags:
+      - Teams
+  /v1/teams/assignable-users:
+    get:
+      description: Get enabled users of the current facility for the team member picker.
+        Optional case-insensitive search across name/username/email.
+      parameters:
+      - description: Case-insensitive substring filter across firstName/lastName/username/email
+        in: query
+        name: search
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/models.TeamMember'
+            type: array
+        "500":
+          description: Internal Server Error
+      security:
+      - BearerAuth: []
+      summary: Get assignable facility users
+      tags:
+      - Teams
   /v1/users/{userUID}/disable:
     post:
       description: Disables user account and invalidates auth status cache.
@@ -5376,7 +6906,9 @@ paths:
       - General
   /v1/zones:
     get:
-      description: Get all zones for the current facility
+      description: Get all zones for the current facility. Each zone includes its
+        defaultParentSystem (the system new system codes are created under); the field
+        is omitted when the zone has none, like parentZone.
       produces:
       - application/json
       responses:
@@ -5394,7 +6926,9 @@ paths:
     post:
       consumes:
       - application/json
-      description: Create a new zone
+      description: Create a new zone. defaultParentSystemUid optionally links the
+        zone to the system that new system codes are created under; it must be a non-deleted
+        system of the same facility.
       parameters:
       - description: Zone
         in: body
@@ -5442,7 +6976,9 @@ paths:
       tags:
       - Zones
     get:
-      description: Get zone by uid
+      description: Get zone by uid, including its defaultParentSystem (the system
+        new system codes are created under); the field is omitted when the zone has
+        none, like parentZone.
       parameters:
       - description: uid
         in: path
@@ -5468,7 +7004,9 @@ paths:
     put:
       consumes:
       - application/json
-      description: Update zone name, code and optionally reassign parent
+      description: |-
+        Update zone name, code and optionally reassign parent or default parent system.
+        parentUid and defaultParentSystemUid are tri-state: omitted/null keeps the current value, "" detaches, a uid sets it.
       parameters:
       - description: uid
         in: path

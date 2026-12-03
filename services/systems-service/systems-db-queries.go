@@ -142,7 +142,8 @@ func CreateNewSystemQuery(newSystem *models.System, facilityCode string, userUID
 	}
 
 	if newSystem.ParentUID != nil && *newSystem.ParentUID != "" {
-		result.Query += `WITH s MATCH(parent:System{uid:$parentUID}) MERGE(parent)-[:HAS_SUBSYSTEM]->(s) `
+		result.Query += `WITH s MATCH(parent:System{uid:$parentUID}) MERGE(parent)-[:HAS_SUBSYSTEM]->(s)
+		WITH s, parent MATCH(u:User{uid: $lastUpdateBy}) ` + helpers.MarkTreeNodeCypher("parent", "u", "null") + ` WITH s `
 		result.Parameters["parentUID"] = *newSystem.ParentUID
 	}
 
@@ -187,88 +188,23 @@ func CreateNewSystemQuery(newSystem *models.System, facilityCode string, userUID
 	return result
 }
 
-func UpdateSystemQuery(newSystem *models.System, oldSystem *models.System, facilityCode string, userUID string) (result helpers.DatabaseQuery) {
-	result.Parameters = make(map[string]interface{})
-	result.Parameters["facilityCode"] = facilityCode
-	result.Parameters["uid"] = oldSystem.UID
+func DeleteSystemByUidQuery(uid, userUid string, outsideResponsibility bool) (result helpers.DatabaseQuery) {
 
-	result.Query = `MATCH(s:System{uid:$uid, deleted: false})-[:BELONGS_TO_FACILITY]->(f:Facility{code:$facilityCode}) `
-
-	if newSystem.ParentUID != nil && *newSystem.ParentUID != "" {
-		result.Query += `WITH s OPTIONAL MATCH(parent)-[oldParent:HAS_SUBSYSTEM]->(s) DELETE oldParent `
-		result.Query += `WITH s MATCH(parent:System{uid:$parentUID}) MERGE(parent)-[:HAS_SUBSYSTEM]->(s) `
-		result.Parameters["parentUID"] = *newSystem.ParentUID
-	}
-
-	if newSystem.Location != nil && newSystem.Location.UID != "" {
-		result.Query += `WITH s OPTIONAL MATCH(s)-[rl:HAS_LOCATION]->() DELETE rl `
-		result.Query += `WITH s MATCH(l:Location{code:$locationUID})-[:BELONGS_TO_FACILITY]->(f{code:$facilityCode}) MERGE(s)-[:HAS_LOCATION]->(l) `
-		result.Parameters["locationUID"] = newSystem.Location.UID
-	} else {
-		result.Query += `WITH s OPTIONAL MATCH(s)-[rl:HAS_LOCATION]->() DELETE rl `
-	}
-
-	helpers.AutoResolveObjectToUpdateQuery(&result, *newSystem, *oldSystem, "s")
-
-	if newSystem.PhysicalItem != nil && newSystem.PhysicalItem.UID != "" {
-		//unassign from previous system if its another system
-		if oldSystem.PhysicalItem != nil && oldSystem.PhysicalItem.UID != newSystem.PhysicalItem.UID {
-			result.Query += `WITH s MATCH(prevSystem)-[rpiold:CONTAINS_ITEM]->(pi:Item{uid:$physicalItemUID})-[:IS_BASED_ON]->(ci) DELETE rpiold `
-			result.Query += `WITH s, pi, ci MERGE(s)-[:CONTAINS_ITEM]->(pi) `
-		} else if oldSystem.PhysicalItem != nil && oldSystem.PhysicalItem.UID == newSystem.PhysicalItem.UID {
-			result.Query += `WITH s MATCH(s)-[:CONTAINS_ITEM]->(pi:Item{uid:$physicalItemUID})-[:IS_BASED_ON]->(ci) `
-		}
-
-		result.Query += `
-		WITH s, pi, ci
-		SET pi.lastUpdateTime = datetime(), 
-		pi.lastUpdatedBy = s.lastUpdatedBy,
-		pi.serialNUmber = $serialNumber,
-		pi.price = $price,
-		pi.currency = $currency,
-		ci.name = $catalogueName,
-		ci.description = $catalogueDescription,
-		ci.catalogueNumber = $catalogueNumber `
-
-		result.Parameters["physicalItemUID"] = newSystem.PhysicalItem.UID
-		result.Parameters["serialNumber"] = newSystem.PhysicalItem.SerialNumber
-		result.Parameters["price"] = newSystem.PhysicalItem.Price
-		result.Parameters["currency"] = newSystem.PhysicalItem.Currency
-		result.Parameters["catalogueDescription"] = newSystem.PhysicalItem.CatalogueItem.Description
-		result.Parameters["catalogueName"] = newSystem.PhysicalItem.CatalogueItem.Name
-		result.Parameters["catalogueNumber"] = newSystem.PhysicalItem.CatalogueItem.CatalogueNumber
-
-		if newSystem.PhysicalItem.ItemUsage != nil && newSystem.PhysicalItem.ItemUsage.UID != "" {
-			result.Query += `WITH s, pi, ci OPTIONAL MATCH(pi)-[rpiUsage:HAS_ITEM_USAGE]->() DELETE rpiUsage `
-			result.Query += `WITH s, pi, ci MATCH(piUsage:ItemUsage{uid:$itemUsageUID}) MERGE(pi)-[:HAS_ITEM_USAGE]->(piUsage) `
-			result.Parameters["itemUsageUID"] = newSystem.PhysicalItem.ItemUsage.UID
-		} else {
-			result.Query += `WITH s, pi, ci OPTIONAL MATCH(pi)-[rpiUsage:HAS_ITEM_USAGE]->() DELETE rpiUsage `
-		}
-
-	}
-
-	result.Query += `RETURN s.uid as result`
-
-	result.ReturnAlias = "result"
-
-	return result
-}
-
-func DeleteSystemByUidQuery(uid, userUid string) (result helpers.DatabaseQuery) {
-
-	result.Query = `MATCH(r:System) WHERE r.uid = $uid WITH r
-	OPTIONAL MATCH (r)-[:HAS_SUBSYSTEM*1..50]->(child)
-	WITH r, child, r.uid as uid
-	SET r.deleted=true, child.deleted=true
-	WITH r, child
-	MATCH(u:User{uid: $userUID})
-	CREATE(r)-[:WAS_UPDATED_BY{ at: datetime(), action: "DELETE" }]->(u)
-	CREATE(child)-[:WAS_UPDATED_BY{ at: datetime(), action: "DELETE" }]->(u)`
+	// soft-deletes the system and its whole subtree; one DELETE audit edge per affected system
+	result.Query = `MATCH(u:User{uid: $userUID})
+	MATCH(r:System{uid: $uid})
+	OPTIONAL MATCH (r)-[:HAS_SUBSYSTEM*1..50]->(child:System{deleted: false})
+	WITH u, r, collect(DISTINCT child) AS children
+	UNWIND [r] + children AS s
+	WITH DISTINCT u, s
+	SET s.deleted = true, s.lastUpdateTime = datetime()
+	CREATE(s)-[:WAS_UPDATED_BY{ at: datetime(), action: "DELETE",
+		outsideResponsibility: CASE WHEN $outsideResponsibility THEN true ELSE null END }]->(u)`
 
 	result.Parameters = make(map[string]interface{})
 	result.Parameters["uid"] = uid
 	result.Parameters["userUID"] = userUid
+	result.Parameters["outsideResponsibility"] = outsideResponsibility
 
 	return result
 }
@@ -857,6 +793,30 @@ func GetSystemsForControlsSystemsCountQuery(facilityCode string, filering *[]hel
 	return result
 }
 
+// CheckZoneHasDefaultParentSystemQuery counts the non-deleted systems the zone is linked to via
+// HAS_DEFAULT_PARENT_SYSTEM. Generated system codes are created as subsystems of that system, so
+// zero means the system code generation cannot proceed.
+// The zone match is mandatory and the parent match optional, so an unknown zone stays
+// distinguishable from a known zone without a default parent system. Counting with z as the
+// grouping key is what makes that work: a bare count() would still return a single 0 row when the
+// zone does not match at all.
+func CheckZoneHasDefaultParentSystemQuery(zoneUID string, facilityCode string) (result helpers.DatabaseQuery) {
+
+	result.Query = `
+	MATCH(z:Zone{uid: $zoneUID})-[:BELONGS_TO_FACILITY]->(f:Facility{code: $facilityCode})
+	OPTIONAL MATCH(z)-[:HAS_DEFAULT_PARENT_SYSTEM]->(parent:System)-[:BELONGS_TO_FACILITY]->(f)
+	WHERE coalesce(parent.deleted, false) = false
+	WITH z, count(parent) as cnt
+	RETURN cnt as cnt `
+
+	result.Parameters = make(map[string]interface{})
+	result.Parameters["zoneUID"] = zoneUID
+	result.Parameters["facilityCode"] = facilityCode
+	result.ReturnAlias = "cnt"
+
+	return result
+}
+
 func GetNewSystemCodesPreviewQuery(systemTypeUID string, zoneUID string, systemCodePrefix string, serialNumberLength int, batch int, facilityCode string) (result helpers.DatabaseQuery) {
 
 	result.Parameters = make(map[string]interface{})
@@ -915,7 +875,8 @@ func SaveNewSystemCodesQuery(systemTypeUID string, zoneUID string, systemCodePre
 	MATCH(u:User{uid: $userUID})
 	MATCH(z:Zone{uid: $zoneUID})-[:BELONGS_TO_FACILITY]->(f)
 	MATCH(st:SystemType{uid: $systemTypeUID})
-	OPTIONAL MATCH(z)-[:HAS_DEFAULT_PARENT_SYSTEM]->(parent:System{deleted:false})
+	OPTIONAL MATCH(z)-[:HAS_DEFAULT_PARENT_SYSTEM]->(parent:System)
+	WHERE coalesce(parent.deleted, false) = false
 	WITH f, u, z, st, parent
 	CALL apoc.util.validate(parent IS NULL, 'missing default parent system for selected zone', [])
 	MATCH(parent)-[:BELONGS_TO_FACILITY]->(f)
@@ -940,8 +901,9 @@ func SaveNewSystemCodesQuery(systemTypeUID string, zoneUID string, systemCodePre
 	})-[:BELONGS_TO_FACILITY]->(f)
 	CREATE(parent)-[:HAS_SUBSYSTEM]->(sys)
 	CREATE(sys)-[:HAS_SYSTEM_TYPE]->(st)
+	` + helpers.MarkTreeNodeCypher("parent", "u", "null") + `
 	CREATE(sys)-[:HAS_ZONE]->(z)
-	CREATE(sys)-[:WAS_UPDATED_BY{ at: datetime(), action: "INSERT" }]->(u)
+	` + insertAuditCypher("sys", "u", "") + `
 	RETURN {
 		uid: sys.uid,
 		name: sys.name,
@@ -1147,8 +1109,14 @@ func GetSubSystemsQuery(parentUID string, facilityCode string) (result helpers.D
 	return result
 }
 
+// isTreeNodeCypher renders the tree-membership predicate for alias: the system is flagged
+// isTreeNode or has at least one non-deleted child. A missing flag counts as false.
+func isTreeNodeCypher(alias string) string {
+	return fmt.Sprintf(`(coalesce(%[1]s.isTreeNode,false) = true OR (%[1]s)-[:HAS_SUBSYSTEM]->(:System{deleted:false}))`, alias)
+}
+
 // GetSystemsHierarchyEdgesQuery returns hierarchy as lightweight rows (parentUid -> uid)
-// for parent systems plus standalone root systems without subsystems.
+// for tree nodes (see isTreeNodeCypher) plus standalone root systems.
 //
 // This avoids returning Neo4j PATH objects, which can be extremely large for deep/wide hierarchies
 // and may lead to connection pool exhaustion/timeouts in dev.
@@ -1160,18 +1128,18 @@ func GetSystemsHierarchyEdgesQuery(facilityCode string) (result helpers.Database
 	MATCH (n:System)-[:BELONGS_TO_FACILITY]->(:Facility {code: $facilityCode})
 	WHERE n.deleted <> TRUE
 		AND (
-			(n)-[:HAS_SUBSYSTEM]->()
+			` + isTreeNodeCypher("n") + `
 			OR NOT EXISTS {
 				MATCH (:System)-[:HAS_SUBSYSTEM]->(n)
 			}
 		)
 	OPTIONAL MATCH (anyParent:System)-[:HAS_SUBSYSTEM]->(n)
 	WITH n, count(anyParent) > 0 AS hasAnyParent
-	WHERE (n)-[:HAS_SUBSYSTEM]->() OR NOT hasAnyParent
+	WHERE ` + isTreeNodeCypher("n") + ` OR NOT hasAnyParent
 
 	OPTIONAL MATCH (p:System)-[:HAS_SUBSYSTEM]->(n)
 	WHERE p.deleted <> TRUE
-		AND (p)-[:HAS_SUBSYSTEM]->()
+		AND ` + isTreeNodeCypher("p") + `
 		AND (p)-[:BELONGS_TO_FACILITY]->(:Facility {code: $facilityCode})
 
 	RETURN DISTINCT
@@ -1200,7 +1168,8 @@ func GetSystemsHasLeafChildrenByUidsQuery(facilityCode string, uids []string) (r
 		AND exists {
 			MATCH (p)-[:HAS_SUBSYSTEM]->(leaf:System)
 			WHERE leaf.deleted <> TRUE
-				AND NOT (leaf)-[:HAS_SUBSYSTEM]->()
+				AND NOT (leaf)-[:HAS_SUBSYSTEM]->(:System{deleted:false})
+				AND coalesce(leaf.isTreeNode,false) = false
 		}
 	RETURN p.uid as uid
 	`
@@ -1214,18 +1183,18 @@ func GetSystemLeavesOrderByClauses(sorting *[]helpers.Sorting) string {
 	}
 
 	allowed := map[string]string{
-		"name":             "toLower(systems.name)",
-		"systemCode":       "toLower(systems.systemCode)",
-		"code":             "toLower(systems.systemCode)",
-		"systemType":       "toLower(systems.systemType.name)",
-		"zone":             "toLower(systems.zone.code)",
-		"location":         "toLower(systems.location.name)",
-		"eun":              "toLower(systems.physicalItem.eun)",
-		"serialNumber":     "toLower(systems.physicalItem.serialNumber)",
-		"catalogueName":    "toLower(systems.physicalItem.catalogueItem.name)",
-		"catalogueNumber":  "toLower(systems.physicalItem.catalogueItem.catalogueNumber)",
-		"importance":       "toLower(systems.importance.name)",
-		"responsible":      "toLower(systems.responsible.name)",
+		"name":            "toLower(systems.name)",
+		"systemCode":      "toLower(systems.systemCode)",
+		"code":            "toLower(systems.systemCode)",
+		"systemType":      "toLower(systems.systemType.name)",
+		"zone":            "toLower(systems.zone.code)",
+		"location":        "toLower(systems.location.name)",
+		"eun":             "toLower(systems.physicalItem.eun)",
+		"serialNumber":    "toLower(systems.physicalItem.serialNumber)",
+		"catalogueName":   "toLower(systems.physicalItem.catalogueItem.name)",
+		"catalogueNumber": "toLower(systems.physicalItem.catalogueItem.catalogueNumber)",
+		"importance":      "toLower(systems.importance.name)",
+		"responsible":     "toLower(systems.responsible.name)",
 	}
 
 	clauses := make([]string, 0, len(*sorting))
@@ -1243,7 +1212,21 @@ func GetSystemLeavesOrderByClauses(sorting *[]helpers.Sorting) string {
 	return " ORDER BY " + strings.Join(clauses, ", ") + " "
 }
 
-func GetSystemLeavesByParentUIDQuery(parentUID string, facilityCode string, searchString string, pagination *helpers.Pagination, sorting *[]helpers.Sorting, filtering *[]helpers.ColumnFilter) (result helpers.DatabaseQuery) {
+// leavesTraversalDepth picks how far below the parent a leaf may sit.
+//
+// The caller-facing contract is a boolean ("direct children only") rather than a depth,
+// because the enclosing queries keep their `WHERE NOT (sys)-[:HAS_SUBSYSTEM]->()` clause
+// either way — depth 1 therefore yields exactly the end systems hanging directly off the
+// parent, which is a meaningful set. An arbitrary depth N would not be: it would blend
+// leaves from levels 1..N together.
+func leavesTraversalDepth(directOnly bool) string {
+	if directOnly {
+		return "*1..1"
+	}
+	return "*1..50"
+}
+
+func GetSystemLeavesByParentUIDQuery(parentUID string, facilityCode string, searchString string, pagination *helpers.Pagination, sorting *[]helpers.Sorting, filtering *[]helpers.ColumnFilter, directOnly bool) (result helpers.DatabaseQuery) {
 	result.Parameters = make(map[string]interface{})
 	result.Parameters["facilityCode"] = facilityCode
 	result.Parameters["parentUID"] = parentUID
@@ -1261,16 +1244,18 @@ func GetSystemLeavesByParentUIDQuery(parentUID string, facilityCode string, sear
 	result.Parameters["limit"] = pagination.PageSize
 	result.Parameters["skip"] = (pagination.Page - 1) * pagination.PageSize
 
-	result.Query = `
+	result.Query = fmt.Sprintf(`
 	MATCH(f:Facility{code:$facilityCode})
 	MATCH(parent:System{uid:$parentUID, deleted:false})-[:BELONGS_TO_FACILITY]->(f)
-	MATCH(parent)-[:HAS_SUBSYSTEM*1..50]->(sys:System{deleted:false})-[:BELONGS_TO_FACILITY]->(f)
+	MATCH(parent)-[:HAS_SUBSYSTEM%s]->(sys:System{deleted:false})-[:BELONGS_TO_FACILITY]->(f)
 	WHERE NOT (sys)-[:HAS_SUBSYSTEM]->(:System{deleted:false})
+	AND coalesce(sys.isTreeNode,false) = false
 	AND ($search = '' OR toLower(sys.name) CONTAINS $search OR toLower(sys.systemCode) CONTAINS $search OR toLower(coalesce(sys.systemCodeOld, '')) CONTAINS $search)
 	WITH DISTINCT sys
-	`
+	`, leavesTraversalDepth(directOnly))
 
-	// catalogue category filter changes base query
+	// catalogue category filter appends its own MATCH to the base query (it does not
+	// replace it — the parent traversal and the leaf predicate above always apply)
 	catalogueCategoryFilter := helpers.GetFilterValueCodebook(filtering, "category")
 	if catalogueCategoryFilter != nil {
 		result.Query += `
@@ -1600,20 +1585,21 @@ func GetSystemLeavesByParentUIDQuery(parentUID string, facilityCode string, sear
 	return result
 }
 
-func GetSystemLeavesByParentUIDCountQuery(parentUID string, facilityCode string, searchString string, filtering *[]helpers.ColumnFilter) (result helpers.DatabaseQuery) {
+func GetSystemLeavesByParentUIDCountQuery(parentUID string, facilityCode string, searchString string, filtering *[]helpers.ColumnFilter, directOnly bool) (result helpers.DatabaseQuery) {
 	result.Parameters = make(map[string]interface{})
 	result.Parameters["facilityCode"] = facilityCode
 	result.Parameters["parentUID"] = parentUID
 	result.Parameters["search"] = strings.ToLower(strings.TrimSpace(searchString))
 
-	result.Query = `
+	result.Query = fmt.Sprintf(`
 	MATCH(f:Facility{code:$facilityCode})
 	MATCH(parent:System{uid:$parentUID, deleted:false})-[:BELONGS_TO_FACILITY]->(f)
-	MATCH(parent)-[:HAS_SUBSYSTEM*1..50]->(sys:System{deleted:false})-[:BELONGS_TO_FACILITY]->(f)
+	MATCH(parent)-[:HAS_SUBSYSTEM%s]->(sys:System{deleted:false})-[:BELONGS_TO_FACILITY]->(f)
 	WHERE NOT (sys)-[:HAS_SUBSYSTEM]->(:System{deleted:false})
+	AND coalesce(sys.isTreeNode,false) = false
 	AND ($search = '' OR toLower(sys.name) CONTAINS $search OR toLower(sys.systemCode) CONTAINS $search OR toLower(coalesce(sys.systemCodeOld, '')) CONTAINS $search)
 	WITH DISTINCT sys
-	`
+	`, leavesTraversalDepth(directOnly))
 
 	// system-level filters (only need sys, run before physical item matches)
 	// system name
@@ -2055,6 +2041,19 @@ func buildSystemGraphRelationshipPattern(relationTypes []string) string {
 	return strings.Join(cleaned, "|")
 }
 
+// systemGraphNodePropertiesCypher projects a System node's scalar properties for the graph
+// endpoints, plus itemUsageUid of its contained physical item (when it has one).
+func systemGraphNodePropertiesCypher(alias string) string {
+	return fmt.Sprintf(`apoc.map.merge(
+			apoc.map.fromPairs([
+				k IN keys(properties(%[1]s))
+				WHERE NOT k IN ['passwordHash','passwordToChange','isEnabled','deleted','username','printEUN','image']
+				| [k, coalesce(toString(properties(%[1]s)[k]), "")]
+			]),
+			coalesce(head([(%[1]s)-[:CONTAINS_ITEM]->(:Item)-[:HAS_ITEM_USAGE]->(iu) | {itemUsageUid: iu.uid}]), {})
+		)`, alias)
+}
+
 func GetSystemGraphNodesByUidQuery(uid string, facilityCode string, relationTypes []string) (result helpers.DatabaseQuery) {
 	relationshipPattern := buildSystemGraphRelationshipPattern(relationTypes)
 
@@ -2064,11 +2063,7 @@ func GetSystemGraphNodesByUidQuery(uid string, facilityCode string, relationType
 		uid: center.uid,
 		name: center.name,
 		label: "System",
-		properties: apoc.map.fromPairs([
-			k IN keys(properties(center))
-			WHERE NOT k IN ['passwordHash','passwordToChange','isEnabled','deleted','username','printEUN','image']
-			| [k, coalesce(toString(properties(center)[k]), "")]
-		])
+		properties: `+systemGraphNodePropertiesCypher("center")+`
 	} as nodes
 	UNION
 	MATCH (center:System{uid: $uid, deleted: false})-[:BELONGS_TO_FACILITY]->(:Facility{code: $facilityCode})
@@ -2077,11 +2072,7 @@ func GetSystemGraphNodesByUidQuery(uid string, facilityCode string, relationType
 		uid: other.uid,
 		name: other.name,
 		label: "System",
-		properties: apoc.map.fromPairs([
-			k IN keys(properties(other))
-			WHERE NOT k IN ['passwordHash','passwordToChange','isEnabled','deleted','username','printEUN','image']
-			| [k, coalesce(toString(properties(other)[k]), "")]
-		])
+		properties: `+systemGraphNodePropertiesCypher("other")+`
 	} as nodes
 	UNION
 	MATCH (center:System{uid: $uid, deleted: false})-[:BELONGS_TO_FACILITY]->(:Facility{code: $facilityCode})
@@ -2090,11 +2081,7 @@ func GetSystemGraphNodesByUidQuery(uid string, facilityCode string, relationType
 		uid: other.uid,
 		name: other.name,
 		label: "System",
-		properties: apoc.map.fromPairs([
-			k IN keys(properties(other))
-			WHERE NOT k IN ['passwordHash','passwordToChange','isEnabled','deleted','username','printEUN','image']
-			| [k, coalesce(toString(properties(other)[k]), "")]
-		])
+		properties: `+systemGraphNodePropertiesCypher("other")+`
 	} as nodes`, relationshipPattern, relationshipPattern)
 
 	result.ReturnAlias = "nodes"
@@ -2141,11 +2128,7 @@ func GetSystemGraphNodesByUidsQuery(uids []string, facilityCode string) (result 
 		uid: sys.uid,
 		name: sys.name,
 		label: "System",
-		properties: apoc.map.fromPairs([
-			k IN keys(properties(sys))
-			WHERE NOT k IN ['passwordHash','passwordToChange','isEnabled','deleted','username','printEUN','image']
-			| [k, coalesce(toString(properties(sys)[k]), "")]
-		])
+		properties: ` + systemGraphNodePropertiesCypher("sys") + `
 	} as nodes
 	ORDER BY nodes.uid ASC`
 
@@ -2414,13 +2397,14 @@ func GetSystemRelationshipsQuery(uid string) (result helpers.DatabaseQuery) {
 }
 
 // create new system relationship query
-func CreateNewSystemRelationshipQuery(newRelationship *models.SystemRelationshipRequest, facilityCode string, userUID string) (result helpers.DatabaseQuery) {
+func CreateNewSystemRelationshipQuery(newRelationship *models.SystemRelationshipRequest, facilityCode string, userUID string, outsideResponsibility map[string]bool) (result helpers.DatabaseQuery) {
 
 	result.Parameters = make(map[string]interface{})
 	result.Parameters["facilityCode"] = facilityCode
 	result.Parameters["fromSystemUID"] = newRelationship.SystemFromUID
 	result.Parameters["toSystemUID"] = newRelationship.SystemToUID
 	result.Parameters["lastUpdateBy"] = userUID
+	result.Parameters["outsideResponsibility"] = outsideResponsibility
 
 	// Single endpoint only supports IS_SPARE_FOR; service layer enforces.
 	result.Query = `
@@ -2430,27 +2414,8 @@ func CreateNewSystemRelationshipQuery(newRelationship *models.SystemRelationship
 	MATCH(toSystem:System{uid: $toSystemUID, deleted: false})-[:BELONGS_TO_FACILITY]->(f)
 	CREATE(fromSystem)-[newRel:IS_SPARE_FOR]->(toSystem)
 	WITH fromSystem, toSystem, u, newRel
-	CREATE(fromSystem)-[:WAS_UPDATED_BY{ at: datetime(), action: "UPDATE" }]->(u)
-	WITH fromSystem, toSystem, u, newRel
-	CREATE(toSystem)-[:WAS_UPDATED_BY{ at: datetime(), action: "UPDATE" }]->(u)
+	` + relationshipAddedAuditCypher("fromSystem", "toSystem", "IS_SPARE_FOR") + `
 	RETURN id(newRel) as result`
-
-	result.ReturnAlias = "result"
-
-	return result
-}
-
-func DeleteSystemRelationshipQuery(uid int64, userUID string) (result helpers.DatabaseQuery) {
-	result.Parameters = make(map[string]interface{})
-	result.Parameters["uid"] = uid
-	result.Parameters["lastUpdateBy"] = userUID
-
-	result.Query = `
-	MATCH (u:User{uid: $lastUpdateBy}) WITH u
-	MATCH ()-[r]-() WHERE id(r) = $uid DELETE r
-	WITH u
-	CREATE(u)-[:WAS_UPDATED_BY{ at: datetime(), action: "DELETE" }]->(u)	
-	return true as result`
 
 	result.ReturnAlias = "result"
 
@@ -2471,7 +2436,21 @@ func ValidateSystemUidsExistQuery(uids []string, facilityCode string) helpers.Da
 	}
 }
 
-func CreateBatchRelationshipsQuery(pairs []map[string]interface{}, relationshipType, facilityCode, userUID string) helpers.DatabaseQuery {
+// relationshipAddedAuditCypher writes the add-relationship WAS_UPDATED_BY edge on both systems
+// (u in scope). $outsideResponsibility maps system uid -> bool for the soft-lock audit flag.
+func relationshipAddedAuditCypher(source, target, relType string) string {
+	change := func(other, direction string) string {
+		return `apoc.convert.toJson([{field: "` + relType + `", type: "relationship", oldValue: null,
+			newValue: {uid: ` + other + `.uid, name: ` + other + `.name, direction: "` + direction + `"}}])`
+	}
+	audit := func(self, other, direction string) string {
+		return `CREATE (` + self + `)-[:WAS_UPDATED_BY{at: datetime(), action: "UPDATE", changes: ` + change(other, direction) + `,
+			outsideResponsibility: CASE WHEN coalesce($outsideResponsibility[` + self + `.uid], false) THEN true ELSE null END}]->(u)`
+	}
+	return audit(source, target, "outbound") + "\n\t\t" + audit(target, source, "inbound")
+}
+
+func CreateBatchRelationshipsQuery(pairs []map[string]interface{}, relationshipType, facilityCode, userUID string, outsideResponsibility map[string]bool) helpers.DatabaseQuery {
 	query := `
 	MATCH (f:Facility{code: $facilityCode})
 	MATCH (u:User{uid: $userUID})
@@ -2485,17 +2464,17 @@ func CreateBatchRelationshipsQuery(pairs []map[string]interface{}, relationshipT
 		CASE WHEN existFwd IS NULL AND existRev IS NULL THEN true ELSE false END AS shouldCreate
 	FOREACH (_ IN CASE WHEN shouldCreate THEN [1] ELSE [] END |
 		CREATE (source)-[:` + relationshipType + `]->(target)
-		CREATE (source)-[:WAS_UPDATED_BY{ at: datetime(), action: "UPDATE" }]->(u)
-		CREATE (target)-[:WAS_UPDATED_BY{ at: datetime(), action: "UPDATE" }]->(u)
+		` + relationshipAddedAuditCypher("source", "target", relationshipType) + `
 	)
 	RETURN {sourceUid: pair.sourceUid, targetUid: pair.targetUid, created: shouldCreate} as result`
 
 	return helpers.DatabaseQuery{
 		Query: query,
 		Parameters: map[string]interface{}{
-			"facilityCode": facilityCode,
-			"userUID":      userUID,
-			"pairs":        pairs,
+			"facilityCode":          facilityCode,
+			"userUID":               userUID,
+			"pairs":                 pairs,
+			"outsideResponsibility": outsideResponsibility,
 		},
 		ReturnAlias: "result",
 	}
@@ -2697,7 +2676,7 @@ func GetSystemHistoryQuery(systemUID string) (result helpers.DatabaseQuery) {
 		MATCH(s:System{uid: $systemUID})
 		WITH s
 		MATCH(s)-[upd:WAS_UPDATED_BY]->(usr)
-		RETURN {uid: apoc.create.uuid(), changedAt: upd.at, changedBy: usr.lastName + " " + usr.firstName , historyType: "GENERAL", action: upd.action, changes: upd.changes} as history
+		RETURN {uid: apoc.create.uuid(), changedAt: upd.at, changedBy: usr.lastName + " " + usr.firstName , historyType: "GENERAL", action: upd.action, changes: upd.changes, outsideResponsibility: coalesce(upd.outsideResponsibility, false)} as history
 		UNION		
 		MATCH(s:System{uid: $systemUID})
 		WITH s
@@ -3076,7 +3055,7 @@ func CreateNewSystemForNewSystemCodeQuery(parentUID, systemCode, systemTypeUID, 
 	CREATE(s)-[:HAS_SYSTEM_TYPE]->(st)
 	CREATE(s)-[:HAS_ZONE]->(z)
 	CREATE(parent)-[:HAS_SUBSYSTEM]->(s)
-	CREATE(s)-[:WAS_UPDATED_BY{ at: datetime(), action: "CREATE" }]->(u)
+	` + helpers.MarkTreeNodeCypher("parent", "u", "null") + insertAuditCypher("s", "u", "") + `
 	RETURN s.uid as result`
 
 	result.ReturnAlias = "result"
@@ -3149,9 +3128,10 @@ func MovePhysicalItemQuery(movementInfo *models.PhysicalItemMovement, userUID st
 	 destination.lastUpdateBy = u.username
 	CREATE(destination)-[:CONTAINS_ITEM]->(itm) `
 	if movementInfo.ParentSystemUID != "" {
-		result.Query += `WITH destination, itm
+		result.Query += `WITH destination, itm, u
 		 MATCH(parent:System{uid: $parentSystemUid}) 
-		 CREATE(parent)-[:HAS_SUBSYSTEM]->(destination) `
+		 CREATE(parent)-[:HAS_SUBSYSTEM]->(destination)
+		 ` + helpers.MarkTreeNodeCypher("parent", "u", "null") + ` `
 	}
 
 	if movementInfo.Location != nil {
@@ -3327,6 +3307,7 @@ func ReplacePhysicalItemsQuery(movementInfo *models.PhysicalItemMovement, userUI
 	lastUpdateBy: u.username, 
 	deleted: false})-[:BELONGS_TO_FACILITY]->(f)
 	CREATE(parentSystem)-[:HAS_SUBSYSTEM]->(oldSystem)
+	` + helpers.MarkTreeNodeCypher("parentSystem", "u", "null") + insertAuditCypher("oldSystem", "u", "") + `
 	CREATE(oldSystem)-[:CONTAINS_ITEM]->(destinationItem)
 	CREATE(destinationSystem)-[:CONTAINS_ITEM]->(sourceItem)
 	DELETE rDest, rSource
@@ -3353,12 +3334,15 @@ func ReplacePhysicalItemsQuery(movementInfo *models.PhysicalItemMovement, userUI
 func MoveSystemsQuery(movementInfo *models.SystemsMovement, userUID string) (result helpers.DatabaseQuery) {
 
 	result.Query = `
+	MATCH(u:User{uid: $userUID})
 	MATCH(newParent:System{uid: $newParentUID})
 	MATCH(oldParent:System)-[rOld:HAS_SUBSYSTEM]->(s:System) WHERE s.uid in $systemsToMoveUids
 	CREATE(newParent)-[:HAS_SUBSYSTEM]->(s)
 	DELETE rOld
 	CREATE (s)-[:WAS_MOVED_FROM { at: datetime(), userUid: $userUID }]->(oldParent)
-	RETURN DISTINCT newParent.uid as result`
+	WITH DISTINCT newParent, u
+	` + helpers.MarkTreeNodeCypher("newParent", "u", "null") + `
+	RETURN newParent.uid as result`
 
 	result.ReturnAlias = "result"
 	result.Parameters = make(map[string]interface{})
@@ -3413,13 +3397,16 @@ func CopySystemsQuery(request *models.SystemCopyRequest, facilityCode string, us
 		WITH root, destination, f, u, n, apoc.create.uuid() AS newUid
 		CREATE (c:System{uid:newUid, deleted:false, lastUpdateTime: datetime(), lastUpdatedBy: u.lastName + " " + u.firstName})-[:BELONGS_TO_FACILITY]->(f)
 		SET c.name = n.name,
-			c.systemLevel = n.systemLevel
-		WITH root, destination, collect({old: n.uid, new: c.uid}) AS pairs
-		WITH root.uid AS rootOldUid, destination, pairs
-		WITH rootOldUid, destination, pairs, [x IN pairs WHERE x.old = rootOldUid][0].new AS rootNewUid
+			c.systemLevel = n.systemLevel,
+			c.isTreeNode = n.isTreeNode
+		WITH root, destination, u, collect({old: n.uid, new: c.uid}) AS pairs
+		WITH root.uid AS rootOldUid, destination, u, pairs
+		WITH rootOldUid, destination, u, pairs, [x IN pairs WHERE x.old = rootOldUid][0].new AS rootNewUid
 		MATCH (rootCopy:System{uid: rootNewUid})
 		MERGE (destination)-[:HAS_SUBSYSTEM]->(rootCopy)
-		WITH rootNewUid, pairs
+		WITH rootNewUid, pairs, u, destination
+		` + helpers.MarkTreeNodeCypher("destination", "u", "null") + `
+		WITH rootNewUid, pairs, u
 		CALL {
 			WITH pairs
 			UNWIND pairs AS p
@@ -3428,7 +3415,7 @@ func CopySystemsQuery(request *models.SystemCopyRequest, facilityCode string, us
 			MERGE (copy)-[:HAS_SYSTEM_TYPE]->(st)
 			RETURN count(*) AS typesLinked
 		}
-		WITH rootNewUid, pairs
+		WITH rootNewUid, pairs, u
 		CALL {
 			WITH pairs
 			UNWIND pairs AS parentPair
@@ -3440,6 +3427,13 @@ func CopySystemsQuery(request *models.SystemCopyRequest, facilityCode string, us
 			MATCH (childCopy:System{uid:childPair.new})
 			MERGE (parentCopy)-[:HAS_SUBSYSTEM]->(childCopy)
 			RETURN count(*) AS linksCreated
+		}
+		WITH rootNewUid, pairs, u
+		CALL {
+			WITH pairs, u
+			UNWIND pairs AS p
+			MATCH (c:System{uid: p.new})
+			` + insertAuditCypher("c", "u", "") + `
 		}
 		RETURN rootNewUid AS createdRootUid
 	}
@@ -3472,6 +3466,7 @@ func CreateNewSystemFromJiraQuery(request *models.JiraSystemImportRequest, facil
 	
 	MERGE(s:System{systemCode: $systemCode})
 	ON CREATE SET 
+		s._created = true,
 		s.uid = apoc.create.uuid(),
 		s.name = $name,
     s.description = $description,
@@ -3486,8 +3481,11 @@ func CreateNewSystemFromJiraQuery(request *models.JiraSystemImportRequest, facil
 	MERGE(s)-[:HAS_SYSTEM_TYPE]->(st)
 	MERGE(parent)-[:HAS_SUBSYSTEM]->(s)
 	
+	WITH DISTINCT s, u, parent
+	` + helpers.MarkTreeNodeCypher("parent", "u", "null") + `
 	WITH DISTINCT s, u
-	CREATE(s)-[:WAS_UPDATED_BY{ at: datetime(), action: "INSERT" }]->(u)
+	` + insertAuditCypher("s", "u", "s._created") + `
+	REMOVE s._created
 	
 	// Create file link for JIRA if URL is provided
 	WITH DISTINCT s
