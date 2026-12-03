@@ -9783,6 +9783,9 @@ const docTemplate = `{
                 "category": {
                     "$ref": "#/definitions/models.CodebookRef"
                 },
+                "description": {
+                    "type": "string"
+                },
                 "name": {
                     "type": "string"
                 },
