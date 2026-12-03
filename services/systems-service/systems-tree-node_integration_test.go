@@ -1,0 +1,77 @@
+//go:build neo4jintegration
+
+// Integration tests for the System.isTreeNode flag. Same disposable Neo4j as
+// systems-patch_integration_test.go (see its header for how to start it).
+package systemsService
+
+import (
+	"testing"
+
+	"panda/apigateway/services/systems-service/models"
+
+	"github.com/neo4j/neo4j-go-driver/v4/neo4j"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func runCypher(t *testing.T, driver neo4j.Driver, cypher string) {
+	t.Helper()
+	session := driver.NewSession(neo4j.SessionConfig{AccessMode: neo4j.AccessModeWrite})
+	defer session.Close()
+	_, err := session.Run(cypher, nil)
+	require.NoError(t, err)
+}
+
+func findHierarchyNode(nodes []models.SystemHierarchyNode, uid string) *models.SystemHierarchyNode {
+	for i := range nodes {
+		if nodes[i].UID == uid {
+			return &nodes[i]
+		}
+		if found := findHierarchyNode(nodes[i].Children, uid); found != nil {
+			return found
+		}
+	}
+	return nil
+}
+
+func leafUIDs(t *testing.T, svc *SystemsService, parentUID string) []string {
+	t.Helper()
+	res, err := svc.GetSystemLeavesByParentUID(parentUID, "B", "", nil, nil, nil, false)
+	require.NoError(t, err)
+	uids := []string{}
+	for _, s := range res.Data {
+		uids = append(uids, s.UID)
+	}
+	return uids
+}
+
+func TestIntegration_TreeNode_EmptyFlaggedChildIsInTreeNotInLeaves(t *testing.T) {
+	svc, driver := integrationService(t)
+	runCypher(t, driver, `MATCH (tu:System{uid: 's-tu'}), (f:Facility{code: 'B'})
+		CREATE (tu)-[:HAS_SUBSYSTEM]->(:System{uid: 's-folder', name: 'Folder', deleted: false, isTreeNode: true})-[:BELONGS_TO_FACILITY]->(f)`)
+
+	tree, err := svc.GetSystemsHierarchy("B")
+	require.NoError(t, err)
+	tu := findHierarchyNode(tree, "s-tu")
+	require.NotNil(t, tu)
+	require.NotNil(t, findHierarchyNode(tu.Children, "s-folder"), "empty flagged child is a tree node")
+	assert.Nil(t, findHierarchyNode(tree, "s-ks"), "unflagged childless system stays a leaf")
+
+	assert.ElementsMatch(t, []string{"s-ks", "s-spare"}, leafUIDs(t, svc, "s-tu"))
+	count, err := svc.GetSystemLeavesByParentUIDCount("s-tu", "B", "", nil, false)
+	require.NoError(t, err)
+	assert.Equal(t, int64(2), count)
+}
+
+func TestIntegration_TreeNode_OnlyDeletedChildrenIsNotTreeNode(t *testing.T) {
+	svc, driver := integrationService(t)
+	runCypher(t, driver, `MATCH (root:System{uid: 's-root'}), (f:Facility{code: 'B'})
+		CREATE (root)-[:HAS_SUBSYSTEM]->(x:System{uid: 's-x', name: 'X', deleted: false})-[:BELONGS_TO_FACILITY]->(f)
+		CREATE (x)-[:HAS_SUBSYSTEM]->(:System{uid: 's-x-gone', name: 'Gone', deleted: true})-[:BELONGS_TO_FACILITY]->(f)`)
+
+	tree, err := svc.GetSystemsHierarchy("B")
+	require.NoError(t, err)
+	assert.Nil(t, findHierarchyNode(tree, "s-x"))
+	assert.Contains(t, leafUIDs(t, svc, "s-root"), "s-x")
+	assert.True(t, findHierarchyNode(tree, "s-root").HasLeafChildren, "s-x is a direct leaf of s-root")
+}

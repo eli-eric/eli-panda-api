@@ -1107,8 +1107,14 @@ func GetSubSystemsQuery(parentUID string, facilityCode string) (result helpers.D
 	return result
 }
 
+// isTreeNodeCypher renders the tree-membership predicate for alias: the system is flagged
+// isTreeNode or has at least one non-deleted child. A missing flag counts as false.
+func isTreeNodeCypher(alias string) string {
+	return fmt.Sprintf(`(coalesce(%[1]s.isTreeNode,false) = true OR (%[1]s)-[:HAS_SUBSYSTEM]->(:System{deleted:false}))`, alias)
+}
+
 // GetSystemsHierarchyEdgesQuery returns hierarchy as lightweight rows (parentUid -> uid)
-// for parent systems plus standalone root systems without subsystems.
+// for tree nodes (see isTreeNodeCypher) plus standalone root systems.
 //
 // This avoids returning Neo4j PATH objects, which can be extremely large for deep/wide hierarchies
 // and may lead to connection pool exhaustion/timeouts in dev.
@@ -1120,18 +1126,18 @@ func GetSystemsHierarchyEdgesQuery(facilityCode string) (result helpers.Database
 	MATCH (n:System)-[:BELONGS_TO_FACILITY]->(:Facility {code: $facilityCode})
 	WHERE n.deleted <> TRUE
 		AND (
-			(n)-[:HAS_SUBSYSTEM]->()
+			` + isTreeNodeCypher("n") + `
 			OR NOT EXISTS {
 				MATCH (:System)-[:HAS_SUBSYSTEM]->(n)
 			}
 		)
 	OPTIONAL MATCH (anyParent:System)-[:HAS_SUBSYSTEM]->(n)
 	WITH n, count(anyParent) > 0 AS hasAnyParent
-	WHERE (n)-[:HAS_SUBSYSTEM]->() OR NOT hasAnyParent
+	WHERE ` + isTreeNodeCypher("n") + ` OR NOT hasAnyParent
 
 	OPTIONAL MATCH (p:System)-[:HAS_SUBSYSTEM]->(n)
 	WHERE p.deleted <> TRUE
-		AND (p)-[:HAS_SUBSYSTEM]->()
+		AND ` + isTreeNodeCypher("p") + `
 		AND (p)-[:BELONGS_TO_FACILITY]->(:Facility {code: $facilityCode})
 
 	RETURN DISTINCT
@@ -1160,7 +1166,8 @@ func GetSystemsHasLeafChildrenByUidsQuery(facilityCode string, uids []string) (r
 		AND exists {
 			MATCH (p)-[:HAS_SUBSYSTEM]->(leaf:System)
 			WHERE leaf.deleted <> TRUE
-				AND NOT (leaf)-[:HAS_SUBSYSTEM]->()
+				AND NOT (leaf)-[:HAS_SUBSYSTEM]->(:System{deleted:false})
+				AND coalesce(leaf.isTreeNode,false) = false
 		}
 	RETURN p.uid as uid
 	`
@@ -1240,6 +1247,7 @@ func GetSystemLeavesByParentUIDQuery(parentUID string, facilityCode string, sear
 	MATCH(parent:System{uid:$parentUID, deleted:false})-[:BELONGS_TO_FACILITY]->(f)
 	MATCH(parent)-[:HAS_SUBSYSTEM%s]->(sys:System{deleted:false})-[:BELONGS_TO_FACILITY]->(f)
 	WHERE NOT (sys)-[:HAS_SUBSYSTEM]->(:System{deleted:false})
+	AND coalesce(sys.isTreeNode,false) = false
 	AND ($search = '' OR toLower(sys.name) CONTAINS $search OR toLower(sys.systemCode) CONTAINS $search OR toLower(coalesce(sys.systemCodeOld, '')) CONTAINS $search)
 	WITH DISTINCT sys
 	`, leavesTraversalDepth(directOnly))
@@ -1586,6 +1594,7 @@ func GetSystemLeavesByParentUIDCountQuery(parentUID string, facilityCode string,
 	MATCH(parent:System{uid:$parentUID, deleted:false})-[:BELONGS_TO_FACILITY]->(f)
 	MATCH(parent)-[:HAS_SUBSYSTEM%s]->(sys:System{deleted:false})-[:BELONGS_TO_FACILITY]->(f)
 	WHERE NOT (sys)-[:HAS_SUBSYSTEM]->(:System{deleted:false})
+	AND coalesce(sys.isTreeNode,false) = false
 	AND ($search = '' OR toLower(sys.name) CONTAINS $search OR toLower(sys.systemCode) CONTAINS $search OR toLower(coalesce(sys.systemCodeOld, '')) CONTAINS $search)
 	WITH DISTINCT sys
 	`, leavesTraversalDepth(directOnly))
