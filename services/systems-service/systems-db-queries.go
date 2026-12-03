@@ -2795,10 +2795,12 @@ func DeleteSystemTypeGroupQuery(systemTypeGroupUid string) (result helpers.Datab
 }
 
 func GetSystemTypeGroupRelatedNodeLabelsCountQuery(systemTypeGroupUid string) (result helpers.DatabaseQuery) {
-	result.Query = `MATCH(grp:SystemTypeGroup{uid: $systemTypeGroupUid})
-	WITH grp
-	MATCH(grp)-[:CONTAINS_SYSTEM_TYPE]->(st:SystemType)<-[:HAS_SYSTEM_TYPE]-(n)
-	RETURN { label: labels(n)[0], count: count(n) } as result;`
+	// Any contained SystemType blocks the delete, used or not: DETACH DELETE on the group
+	// would orphan its types (they are only reachable through their group).
+	result.Query = `MATCH(grp:SystemTypeGroup{uid: $systemTypeGroupUid})-[:CONTAINS_SYSTEM_TYPE]->(st:SystemType)
+	WITH count(st) AS systemTypes
+	WHERE systemTypes > 0
+	RETURN { label: 'SystemType', count: systemTypes } as result;`
 	result.Parameters = make(map[string]interface{})
 	result.Parameters["systemTypeGroupUid"] = systemTypeGroupUid
 	result.ReturnAlias = "result"

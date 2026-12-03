@@ -66,6 +66,7 @@ func GetSystemDetailQuery(uid string, facilityCode string) (result helpers.Datab
 				uid: ci.uid,
 				name: ci.name,
 				catalogueNumber: ci.catalogueNumber,
+				description: ci.description,
 				category: head([(ci)-[:BELONGS_TO_CATEGORY]->(x) | {uid: x.uid, name: x.name}]),
 				supplier: head([(ci)-[:HAS_SUPPLIER]->(x) | {uid: x.uid, name: x.name}])
 			} END
@@ -97,6 +98,7 @@ func spareSystemRefCypher(alias string) string {
 			name: ` + alias + `.name,
 			systemCode: ` + alias + `.systemCode,
 			systemLevel: ` + alias + `.systemLevel,
+			sp_coverage: ` + alias + `.sp_coverage,
 			parentPath: coalesce(head([p = (root:System{deleted: false})-[:HAS_SUBSYSTEM*1..50]->(` + alias + `) WHERE NOT (root)<-[:HAS_SUBSYSTEM]-() |
 				[n IN nodes(p)[..-1] | {uid: n.uid, name: n.name}]]), []),
 			location: head([(` + alias + `)-[:HAS_LOCATION]->(x) | {uid: x.uid, name: x.name, code: x.code}]),

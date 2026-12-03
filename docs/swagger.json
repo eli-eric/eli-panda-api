@@ -4796,7 +4796,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Deletes a system type group.",
+                "description": "Deletes a system type group. Returns 409 while the group still contains any system type (used or not).",
                 "tags": [
                     "Systems"
                 ],
@@ -9483,6 +9483,9 @@
                 "physicalItem": {
                     "$ref": "#/definitions/models.SpareSystemPhysicalItem"
                 },
+                "sp_coverage": {
+                    "type": "number"
+                },
                 "systemCode": {
                     "type": "string"
                 },
@@ -9779,6 +9782,9 @@
                 },
                 "category": {
                     "$ref": "#/definitions/models.CodebookRef"
+                },
+                "description": {
+                    "type": "string"
                 },
                 "name": {
                     "type": "string"
