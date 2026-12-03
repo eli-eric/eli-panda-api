@@ -240,3 +240,64 @@ func TestParseCreateSystemPayload(t *testing.T) {
 	_, err = parseCreateSystemPayload(rawBody(t, `{"lastUpdateTime": null}`))
 	assert.Error(t, err, "token is meaningless on create")
 }
+
+func TestParsePatchSystemPayload_IsTreeNode(t *testing.T) {
+	f, err := parsePatchSystemPayload(rawBody(t, `{"isTreeNode": true}`))
+	require.NoError(t, err)
+	require.NotNil(t, f.IsTreeNode)
+	assert.True(t, *f.IsTreeNode)
+
+	f, err = parsePatchSystemPayload(rawBody(t, `{"isTreeNode": false}`))
+	require.NoError(t, err)
+	assert.False(t, *f.IsTreeNode)
+
+	f, err = parsePatchSystemPayload(rawBody(t, `{}`))
+	require.NoError(t, err)
+	assert.Nil(t, f.IsTreeNode, "absent = unchanged")
+
+	_, err = parsePatchSystemPayload(rawBody(t, `{"isTreeNode": null}`))
+	assert.Error(t, err)
+	_, err = parsePatchSystemPayload(rawBody(t, `{"isTreeNode": "yes"}`))
+	assert.Error(t, err)
+}
+
+func TestParseCreateSystemPayload_IsTreeNode(t *testing.T) {
+	f, err := parseCreateSystemPayload(rawBody(t, `{"name": "N", "systemLevel": "TRASH", "isTreeNode": true}`))
+	require.NoError(t, err)
+	assert.True(t, *f.Fields.IsTreeNode)
+}
+
+func TestPatchSystemHandler_NullIsTreeNodeIs400(t *testing.T) {
+	c, rec := patchContext(`{"isTreeNode": null}`)
+	h := &SystemsHandlers{systemsService: &patchServiceMock{}}
+	assert.Equal(t, http.StatusBadRequest, httpCode(t, h.PatchSystem()(c), rec))
+}
+
+func TestPatchSystemQuery_ClearingTreeNodeGuardsLiveChildren(t *testing.T) {
+	plan := newPatchPlan()
+	plan.scalars["isTreeNode"] = false
+	q := PatchSystemQuery("s1", "B", "u1", nil, plan, nil, "[]", false)
+	assert.Contains(t, q.Query, hasChildrenMarker)
+	assert.Contains(t, q.Query, "(s)-[:HAS_SUBSYSTEM]->(:System{deleted: false})")
+
+	plan.scalars["isTreeNode"] = true
+	q = PatchSystemQuery("s1", "B", "u1", nil, plan, nil, "[]", false)
+	assert.NotContains(t, q.Query, hasChildrenMarker)
+}
+
+func TestMarkTreeNodeCypher_OnlyFlagsUnflaggedAndAudits(t *testing.T) {
+	c := helpers.MarkTreeNodeCypher("parent", "u", "null")
+	assert.Contains(t, c, "WHERE coalesce(parent.isTreeNode, false) = false")
+	assert.Contains(t, c, "SET parent.isTreeNode = true")
+	assert.Contains(t, c, `CREATE (parent)-[:WAS_UPDATED_BY{at: datetime(), action: "UPDATE"`)
+	assert.Contains(t, c, `{"field":"isTreeNode","type":"boolean","oldValue":false,"newValue":true}`)
+}
+
+func TestCreateSystemQuery_FlagsParentOnlyWhenPresent(t *testing.T) {
+	parent := "p1"
+	withParent := CreateSystemQuery("n1", &parent, "B", "u1", newPatchPlan(), "[]", false)
+	assert.Contains(t, withParent.Query, "SET parent.isTreeNode = true")
+
+	root := CreateSystemQuery("n1", nil, "B", "u1", newPatchPlan(), "[]", false)
+	assert.NotContains(t, root.Query, "isTreeNode")
+}

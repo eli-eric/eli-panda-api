@@ -33,11 +33,18 @@ func mapWriteError(err error) error {
 	if err != nil && strings.Contains(err.Error(), duplicateSystemCodeMarker) {
 		return helpers.ERR_DUPLICATE_SYSTEM_CODE
 	}
+	if err != nil && strings.Contains(err.Error(), hasChildrenMarker) {
+		return errClearTreeNodeWithChildren()
+	}
 	return err
 }
 
 func validationErr(format string, args ...interface{}) error {
 	return &ValidationError{Msg: fmt.Sprintf(format, args...)}
+}
+
+func errClearTreeNodeWithChildren() error {
+	return validationErr("isTreeNode cannot be set to false while the system has subsystems")
 }
 
 var systemLevels = map[string]struct{}{
@@ -346,7 +353,26 @@ func (svc *SystemsService) buildSystemPlan(session neo4j.Session, current *model
 		}
 	}
 
+	if err := planTreeNode(plan, f.IsTreeNode, current); err != nil {
+		return nil, err
+	}
+
 	return plan, nil
+}
+
+// planTreeNode diffs the isTreeNode flag. Re-sending the current value is a no-op (even
+// false on an unflagged system with children, i.e. pre-migration data). Clearing a set flag
+// is refused while the system has non-deleted children.
+func planTreeNode(plan *patchPlan, patch *bool, current *models.SystemDetail) error {
+	if patch == nil || *patch == current.IsTreeNode {
+		return nil
+	}
+	if !*patch && current.Statistics.DirectSubsystemsCount > 0 {
+		return errClearTreeNodeWithChildren()
+	}
+	plan.changes = helpers.AppendIfChanged(plan.changes, "isTreeNode", helpers.ChangeTypeBoolean, current.IsTreeNode, *patch)
+	plan.scalars["isTreeNode"] = *patch
+	return nil
 }
 
 func (svc *SystemsService) buildItemPlan(session neo4j.Session, facilityCode string, item *models.SystemDetailPhysicalItem, f *models.PatchPhysicalItemFields) (*patchPlan, error) {
@@ -499,7 +525,8 @@ func inheritFromParent(f *models.PatchSystemFields, parent *models.SystemDetail)
 	}
 }
 
-// CreateSystem creates a root system or a child of f.ParentUID with the given fields.
+// CreateSystem creates a root system or a child of f.ParentUID with the given fields. A parent
+// not yet flagged isTreeNode is flagged (and audited) in the same transaction.
 func (svc *SystemsService) CreateSystem(facilityCode, userUID string, f *models.CreateSystemFields) (models.SystemDetail, error) {
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
 	defer session.Close()
@@ -544,12 +571,17 @@ func (svc *SystemsService) CreateSystem(facilityCode, userUID string, f *models.
 	return svc.getSystemDetail(session, newUID, facilityCode)
 }
 
-// CreateSubsystem creates a child of parentUID; responsible/location/zone are inherited.
+// CreateSubsystem creates a child of parentUID; responsible/location/zone are inherited and
+// the parent becomes a tree node.
 func (svc *SystemsService) CreateSubsystem(parentUID, facilityCode, userUID string, req *models.CreateSubsystemRequest) (models.SystemDetail, error) {
 	name, level := req.Name, req.SystemLevel
 	return svc.CreateSystem(facilityCode, userUID, &models.CreateSystemFields{
 		ParentUID: &parentUID,
-		Fields:    models.PatchSystemFields{Name: &name, SystemLevel: &models.Optional[string]{Value: &level}},
+		Fields: models.PatchSystemFields{
+			Name:        &name,
+			SystemLevel: &models.Optional[string]{Value: &level},
+			IsTreeNode:  req.IsTreeNode,
+		},
 	})
 }
 
