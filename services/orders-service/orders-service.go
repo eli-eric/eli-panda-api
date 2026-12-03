@@ -1,11 +1,12 @@
 package ordersService
 
 import (
+	"context"
 	"encoding/json"
 
 	"github.com/rs/zerolog/log"
 
-	"github.com/neo4j/neo4j-go-driver/v4/neo4j"
+	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
 	"panda/apigateway/helpers"
 	codebookModels "panda/apigateway/services/codebook-service/models"
@@ -13,7 +14,7 @@ import (
 )
 
 type OrdersService struct {
-	neo4jDriver *neo4j.Driver
+	neo4jDriver *neo4j.DriverWithContext
 }
 
 type IOrdersService interface {
@@ -35,13 +36,15 @@ type IOrdersService interface {
 	UpdateMultipleServiceLineDelivery(serviceItemUids []string, userUID string, facilityCode string) (result []models.ServiceLine, err error)
 }
 
-func NewOrdersService(driver *neo4j.Driver) IOrdersService {
+func NewOrdersService(driver *neo4j.DriverWithContext) IOrdersService {
 	return &OrdersService{neo4jDriver: driver}
 }
 
 func (svc *OrdersService) GetOrderStatusesCodebook() (result []codebookModels.Codebook, err error) {
+	ctx := context.Background()
 	// Open a new Session
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	//get all categories by parent path
 	query := GetOrderStatusesCodebookQuery()
@@ -53,8 +56,10 @@ func (svc *OrdersService) GetOrderStatusesCodebook() (result []codebookModels.Co
 }
 
 func (svc *OrdersService) GetSuppliersAutocompleteCodebook(searchString string, limit int) (result []codebookModels.Codebook, err error) {
+	ctx := context.Background()
 	// Open a new Session
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	//get all categories by parent path
 	query := GetSuppliersAutoCompleteQuery(searchString, limit)
@@ -66,8 +71,10 @@ func (svc *OrdersService) GetSuppliersAutocompleteCodebook(searchString string, 
 }
 
 func (svc *OrdersService) GetOrdersWithSearchAndPagination(search string, facilityCode string, pagination *helpers.Pagination, sorting *[]helpers.Sorting, filtering *[]helpers.ColumnFilter) (result helpers.PaginationResult[models.OrderListItem], err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := GetOrdersBySearchTextFullTextQuery(search, facilityCode, pagination, sorting, filtering)
 	items, err := helpers.GetNeo4jArrayOfNodes[models.OrderListItem](session, query)
@@ -79,7 +86,9 @@ func (svc *OrdersService) GetOrdersWithSearchAndPagination(search string, facili
 }
 
 func (svc *OrdersService) GetOrderWithOrderLinesByUid(orderUid string, facilityCode string) (result models.OrderDetail, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := GetOrderWithOrderLinesByUidQuery(orderUid, facilityCode)
 	result, err = helpers.GetNeo4jSingleRecordAndMapToStruct[models.OrderDetail](session, query)
@@ -103,7 +112,9 @@ func (svc *OrdersService) GetOrderWithOrderLinesByUid(orderUid string, facilityC
 }
 
 func (svc *OrdersService) InsertNewOrder(order *models.OrderDetail, facilityCode string, userUID string) (uid string, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	// Validate system existence for all order lines
 	if len(order.OrderLines) > 0 {
@@ -158,7 +169,9 @@ func (svc *OrdersService) InsertNewOrder(order *models.OrderDetail, facilityCode
 }
 
 func (svc *OrdersService) DeleteOrder(orderUid string, userUID string) (err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := DeleteOrderQuery(orderUid, userUID)
 	err = helpers.WriteNeo4jAndReturnNothing(session, query)
@@ -167,9 +180,10 @@ func (svc *OrdersService) DeleteOrder(orderUid string, userUID string) (err erro
 }
 
 func (svc *OrdersService) UpdateOrder(order *models.OrderDetail, facilityCode string, userUID string) (err error) {
+	ctx := context.Background()
 	if order != nil {
 		session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
-		defer session.Close()
+		defer session.Close(ctx)
 
 		oldOrder, err := helpers.GetNeo4jSingleRecordAndMapToStruct[models.OrderDetail](session, GetOrderWithOrderLinesByUidQuery(order.UID, facilityCode))
 
@@ -246,7 +260,9 @@ func (svc *OrdersService) UpdateOrder(order *models.OrderDetail, facilityCode st
 }
 
 func (svc *OrdersService) UpdateOrderLineDelivery(itemUid string, isDelivered bool, serialNumber *string, eun *string, userUID string, facilityCode string) (result models.OrderLine, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := UpdateOrderLineDeliveryQuery(itemUid, isDelivered, serialNumber, eun, userUID, facilityCode)
 	result, err = helpers.WriteNeo4jReturnSingleRecordAndMapToStruct[models.OrderLine](session, query)
@@ -255,7 +271,9 @@ func (svc *OrdersService) UpdateOrderLineDelivery(itemUid string, isDelivered bo
 }
 
 func (svc *OrdersService) GetItemsForEunPrint(euns []string) (result []models.ItemForEunPrint, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := GetItemsForEunPrintQuery(euns)
 	result, err = helpers.GetNeo4jArrayOfNodes[models.ItemForEunPrint](session, query)
@@ -266,7 +284,9 @@ func (svc *OrdersService) GetItemsForEunPrint(euns []string) (result []models.It
 }
 
 func (svc *OrdersService) SetItemPrintEUN(eun string, printEUN bool) (err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := SetItemPrintEUNQuery(eun, printEUN)
 	err = helpers.WriteNeo4jAndReturnNothing(session, query)
@@ -275,7 +295,9 @@ func (svc *OrdersService) SetItemPrintEUN(eun string, printEUN bool) (err error)
 }
 
 func (svc *OrdersService) GetOrderUidByOrderNumber(orderNumber string) (result string, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := GetOrderUidByOrderNumberQuery(orderNumber)
 	result, err = helpers.GetNeo4jSingleRecordSingleValue[string](session, query)
@@ -284,8 +306,10 @@ func (svc *OrdersService) GetOrderUidByOrderNumber(orderNumber string) (result s
 }
 
 func (svc *OrdersService) GetOrdersForCatalogueItem(catalogueItemUid string, facilityCode string) (result []models.OrderListItem, err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := GetOrdersForCatalogueItemQuery(catalogueItemUid, facilityCode)
 	result, err = helpers.GetNeo4jArrayOfNodes[models.OrderListItem](session, query)
@@ -296,7 +320,9 @@ func (svc *OrdersService) GetOrdersForCatalogueItem(catalogueItemUid string, fac
 }
 
 func (svc *OrdersService) GetMinAndMaxOrderLinePrice(facilityCode string) (result models.OrderLineMinMax, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := GetMinAndMaxOrderLinePriceQuery(facilityCode)
 	result, err = helpers.GetNeo4jSingleRecordAndMapToStruct[models.OrderLineMinMax](session, query)
@@ -305,7 +331,9 @@ func (svc *OrdersService) GetMinAndMaxOrderLinePrice(facilityCode string) (resul
 }
 
 func (svc *OrdersService) UpdateMultipleOrderLineDelivery(itemUids []string, userUID string, facilityCode string) (result []models.OrderLine, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	for _, itemUid := range itemUids {
 		query := UpdateOrderLineDeliveryQuery(itemUid, true, nil, nil, userUID, facilityCode)
@@ -320,7 +348,9 @@ func (svc *OrdersService) UpdateMultipleOrderLineDelivery(itemUids []string, use
 }
 
 func (svc *OrdersService) UpdateServiceLineDelivery(serviceItemUid string, isDelivered bool, userUID string, facilityCode string) (result models.ServiceLine, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := UpdateServiceLineDeliveryQuery(serviceItemUid, isDelivered, nil, nil, userUID, facilityCode)
 	result, err = helpers.WriteNeo4jReturnSingleRecordAndMapToStruct[models.ServiceLine](session, query)
@@ -329,7 +359,9 @@ func (svc *OrdersService) UpdateServiceLineDelivery(serviceItemUid string, isDel
 }
 
 func (svc *OrdersService) UpdateMultipleServiceLineDelivery(serviceItemUids []string, userUID string, facilityCode string) (result []models.ServiceLine, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	for _, serviceItemUid := range serviceItemUids {
 		query := UpdateServiceLineDeliveryQuery(serviceItemUid, true, nil, nil, userUID, facilityCode)
@@ -344,7 +376,7 @@ func (svc *OrdersService) UpdateMultipleServiceLineDelivery(serviceItemUids []st
 }
 
 // checkSystemExists validates if a system exists in the specified facility
-func (svc *OrdersService) checkSystemExists(systemUID string, facilityCode string, session neo4j.Session) (bool, error) {
+func (svc *OrdersService) checkSystemExists(systemUID string, facilityCode string, session neo4j.SessionWithContext) (bool, error) {
 	query := helpers.DatabaseQuery{
 		Query: `
 			MATCH (s:System {uid: $systemUID, deleted: false})-[:BELONGS_TO_FACILITY]->(f:Facility {code: $facilityCode})
@@ -361,7 +393,7 @@ func (svc *OrdersService) checkSystemExists(systemUID string, facilityCode strin
 // validateOrderLineSystemExists validates system existence for a single order line.
 // It checks System first (new logic), then ParentSystem (old logic).
 // Returns nil if validation passes, or an error if the system doesn't exist.
-func (svc *OrdersService) validateOrderLineSystemExists(orderLine *models.OrderLine, facilityCode string, session neo4j.Session) error {
+func (svc *OrdersService) validateOrderLineSystemExists(orderLine *models.OrderLine, facilityCode string, session neo4j.SessionWithContext) error {
 	// Priority: check System first (new logic), then ParentSystem (old logic)
 	if orderLine.System != nil && orderLine.System.UID != "" {
 		exists, err := svc.checkSystemExists(orderLine.System.UID, facilityCode, session)

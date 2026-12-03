@@ -1,6 +1,7 @@
 package catalogueService
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
 	"time"
@@ -29,6 +30,7 @@ type patchFixture struct {
 }
 
 func seedPatchFixture(t *testing.T) patchFixture {
+	ctx := context.Background()
 	t.Helper()
 
 	f := patchFixture{
@@ -44,7 +46,7 @@ func seedPatchFixture(t *testing.T) patchFixture {
 		grpUID:      "pt-grp-" + uuid.NewString(),
 	}
 
-	_, err := testsetup.TestSession.Run(`
+	err := testsetup.Exec(ctx, `
 		MERGE (typeStr:CatalogueCategoryPropertyType {code: 'text'}) ON CREATE SET typeStr.uid = randomUUID(), typeStr.name = 'Text'
 		MERGE (typeNum:CatalogueCategoryPropertyType {code: 'number'}) ON CREATE SET typeNum.uid = randomUUID(), typeNum.name = 'Number'
 		CREATE (cat:CatalogueCategory {uid: $categoryUID, name: 'PatchTestCat', code: 'PTC'})
@@ -94,7 +96,8 @@ func seedPatchFixture(t *testing.T) patchFixture {
 }
 
 func cleanupPatchFixture(f patchFixture) {
-	testsetup.TestSession.Run(`
+	ctx := context.Background()
+	testsetup.Exec(ctx, `
 		MATCH (n) WHERE n.uid IN [
 			$itemUID, $categoryUID, $category2, $supplierUID, $supplier2, $userUID,
 			$propAUID, $propBUID, $propCUID, $grpUID
@@ -118,15 +121,16 @@ func newPatchSvc() *CatalogueService {
 }
 
 func readLatestChanges(t *testing.T, itemUID string) (string, string) {
+	ctx := context.Background()
 	t.Helper()
-	res, err := testsetup.TestSession.Run(`
+	res, err := testsetup.TestSession.Run(ctx, `
 		MATCH (i:CatalogueItem{uid: $uid})-[r:WAS_UPDATED_BY]->()
 		WHERE r.action = 'UPDATE'
 		RETURN r.changes as changes, r.action as action
 		ORDER BY r.at DESC LIMIT 1
 	`, map[string]interface{}{"uid": itemUID})
 	assert.NoError(t, err)
-	if res.Next() {
+	if res.Next(ctx) {
 		rec := res.Record()
 		changes, _ := rec.Get("changes")
 		action, _ := rec.Get("action")
@@ -453,6 +457,7 @@ func TestPatchCatalogueItem_UnknownPropertyUID_ReturnsValidationError(t *testing
 }
 
 func TestPatchCatalogueItem_TOCTOU_CaughtByCypherLock(t *testing.T) {
+	ctx := context.Background()
 	f := seedPatchFixture(t)
 	defer cleanupPatchFixture(f)
 	svc := newPatchSvc()
@@ -460,7 +465,7 @@ func TestPatchCatalogueItem_TOCTOU_CaughtByCypherLock(t *testing.T) {
 	original, _ := svc.GetCatalogueItemWithDetailsByUid(f.itemUID)
 
 	// Simulate a concurrent writer advancing lastUpdateTime between our read and write.
-	_, err := testsetup.TestSession.Run(
+	err := testsetup.Exec(ctx,
 		`MATCH(i:CatalogueItem{uid: $uid}) SET i.lastUpdateTime = datetime() RETURN i`,
 		map[string]interface{}{"uid": f.itemUID},
 	)
@@ -488,6 +493,7 @@ func TestParsePatchCatalogueItemPayload_NullCategory_Rejected(t *testing.T) {
 }
 
 func TestPatchCatalogueItemQuery_CypherLockRejectsStaleTimestamp(t *testing.T) {
+	ctx := context.Background()
 	// This test bypasses the service-layer Go check by calling the Cypher directly,
 	// proving the WHERE item.lastUpdateTime.{epochSeconds,nanosecond} = ... guard works.
 	f := seedPatchFixture(t)
@@ -497,7 +503,7 @@ func TestPatchCatalogueItemQuery_CypherLockRejectsStaleTimestamp(t *testing.T) {
 	original, _ := svc.GetCatalogueItemWithDetailsByUid(f.itemUID)
 
 	// Advance the stored timestamp so it no longer matches `original`.
-	_, err := testsetup.TestSession.Run(
+	err := testsetup.Exec(ctx,
 		`MATCH(i:CatalogueItem{uid: $uid}) SET i.lastUpdateTime = datetime() + duration({seconds: 1}) RETURN i`,
 		map[string]interface{}{"uid": f.itemUID},
 	)
@@ -511,6 +517,7 @@ func TestPatchCatalogueItemQuery_CypherLockRejectsStaleTimestamp(t *testing.T) {
 	}, &original, f.userUID)
 
 	session, _ := helpers.NewNeo4jSession(testsetup.TestDriver)
+	defer session.Close(ctx)
 	_, err = helpers.WriteNeo4jAndReturnSingleValue[string](session, query)
 	assert.ErrorIs(t, err, helpers.ERR_NO_ROWS, "Cypher MATCH should return zero rows for stale lastUpdateTime")
 
@@ -520,6 +527,7 @@ func TestPatchCatalogueItemQuery_CypherLockRejectsStaleTimestamp(t *testing.T) {
 }
 
 func TestPatchCatalogueItemQuery_CypherLockRejectsSubMillisecondRace(t *testing.T) {
+	ctx := context.Background()
 	// Neo4j datetime() has nanosecond precision; a guard that only compared
 	// epochMillis would let a concurrent write in the same millisecond pass.
 	// Here we advance the stored timestamp by exactly 1 nanosecond and confirm
@@ -530,7 +538,7 @@ func TestPatchCatalogueItemQuery_CypherLockRejectsSubMillisecondRace(t *testing.
 
 	original, _ := svc.GetCatalogueItemWithDetailsByUid(f.itemUID)
 
-	_, err := testsetup.TestSession.Run(
+	err := testsetup.Exec(ctx,
 		`MATCH(i:CatalogueItem{uid: $uid})
 		 SET i.lastUpdateTime = i.lastUpdateTime + duration({nanoseconds: 1})
 		 RETURN i`,
@@ -545,6 +553,7 @@ func TestPatchCatalogueItemQuery_CypherLockRejectsSubMillisecondRace(t *testing.
 	}, &original, f.userUID)
 
 	session, _ := helpers.NewNeo4jSession(testsetup.TestDriver)
+	defer session.Close(ctx)
 	_, err = helpers.WriteNeo4jAndReturnSingleValue[string](session, query)
 	assert.ErrorIs(t, err, helpers.ERR_NO_ROWS,
 		"sub-ms timestamp drift must still be detected by the nanosecond-precision guard")
@@ -554,6 +563,7 @@ func TestPatchCatalogueItemQuery_CypherLockRejectsSubMillisecondRace(t *testing.
 }
 
 func TestPatchCatalogueItemQuery_Phase1MatchFailure_NoPartialWrite(t *testing.T) {
+	ctx := context.Background()
 	// Guards against the Cypher pitfall where writes executed before a later failing
 	// MATCH are still applied inside the transaction. The builder places ALL MATCHes
 	// (user, item, supplier, category, each detail property) before ANY write, so a
@@ -572,6 +582,7 @@ func TestPatchCatalogueItemQuery_Phase1MatchFailure_NoPartialWrite(t *testing.T)
 	}, &original, f.userUID)
 
 	session, _ := helpers.NewNeo4jSession(testsetup.TestDriver)
+	defer session.Close(ctx)
 	_, err := helpers.WriteNeo4jAndReturnSingleValue[string](session, query)
 	assert.ErrorIs(t, err, helpers.ERR_NO_ROWS, "missing category ref should yield zero rows")
 
@@ -582,6 +593,7 @@ func TestPatchCatalogueItemQuery_Phase1MatchFailure_NoPartialWrite(t *testing.T)
 }
 
 func TestPatchCatalogueItemQuery_Phase1MissingDetailProperty_NoPartialWrite(t *testing.T) {
+	ctx := context.Background()
 	// Closer to the category test above, but exercising the detail-property MATCH in phase 1.
 	// Bypass service pre-validation by forging a detail with a property UID absent from DB.
 	f := seedPatchFixture(t)
@@ -601,6 +613,7 @@ func TestPatchCatalogueItemQuery_Phase1MissingDetailProperty_NoPartialWrite(t *t
 	}, &original, f.userUID)
 
 	session, _ := helpers.NewNeo4jSession(testsetup.TestDriver)
+	defer session.Close(ctx)
 	_, err := helpers.WriteNeo4jAndReturnSingleValue[string](session, query)
 	assert.ErrorIs(t, err, helpers.ERR_NO_ROWS, "missing detail-property ref should yield zero rows")
 
@@ -616,6 +629,7 @@ func TestPatchCatalogueItemQuery_Phase1MissingDetailProperty_NoPartialWrite(t *t
 }
 
 func TestPatchCatalogueItem_CombinedCategoryAndDetails(t *testing.T) {
+	ctx := context.Background()
 	f := seedPatchFixture(t)
 	defer cleanupPatchFixture(f)
 	svc := newPatchSvc()
@@ -623,7 +637,7 @@ func TestPatchCatalogueItem_CombinedCategoryAndDetails(t *testing.T) {
 	// Seed a property on the second category so we can include it in the combined PATCH.
 	newPropUID := "pt-newcat-prop-" + uuid.NewString()
 	newGrpUID := "pt-newcat-grp-" + uuid.NewString()
-	_, err := testsetup.TestSession.Run(`
+	err := testsetup.Exec(ctx, `
 		MATCH (cat2:CatalogueCategory{uid: $cat2})
 		MATCH (typeStr:CatalogueCategoryPropertyType{code: 'text'})
 		CREATE (p:CatalogueCategoryProperty {uid: $propUID, name: 'Wavelength'})
@@ -633,7 +647,7 @@ func TestPatchCatalogueItem_CombinedCategoryAndDetails(t *testing.T) {
 		CREATE (grp)-[:CONTAINS_PROPERTY]->(p)
 	`, map[string]interface{}{"cat2": f.category2, "propUID": newPropUID, "grpUID": newGrpUID})
 	assert.NoError(t, err)
-	defer testsetup.TestSession.Run(`MATCH (n) WHERE n.uid IN [$p, $g] DETACH DELETE n`,
+	defer testsetup.Exec(ctx, `MATCH (n) WHERE n.uid IN [$p, $g] DETACH DELETE n`,
 		map[string]interface{}{"p": newPropUID, "g": newGrpUID})
 
 	original, _ := svc.GetCatalogueItemWithDetailsByUid(f.itemUID)

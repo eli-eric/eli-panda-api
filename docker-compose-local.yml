@@ -41,29 +41,36 @@ services:
     platform: linux/amd64
   panda-dev-neo4j:
     container_name: panda-dev-neo4j
-    image: neo4j:4.4.15@sha256:acf0ba298d912f3dc1649e482866368a816a3a38b21b59c68834c6da39493497
-    # user: "1020:1020"
+    # Neo4j 5.26 LTS (multi-arch, runs natively on Apple Silicon). Data lives in
+    # db/neo4j/dev-instance-v5; the old 4.4 store in db/neo4j/dev-instance is not used.
+    # To work on a server dump: db/neo4j/restore-dump-local.sh <path-to-neo4j.dump>
+    image: neo4j:5.26.33-community@sha256:51d0314ef86074f519003da8dd4daaa9fff72b8479672b742d7cab7f3064e3ed
     restart: unless-stopped
     healthcheck:
-      test: wget http://localhost:7474 || exit 1
-      interval: 1s
+      test: wget -q -O /dev/null http://localhost:7474 || exit 1
+      interval: 2s
       timeout: 10s
-      retries: 20
-      start_period: 3s
+      retries: 30
+      start_period: 5s
     environment:
       - NEO4J_AUTH=neo4j/elipanda2022
-      - NEO4JLABS_PLUGINS=["apoc"]
+      - NEO4J_PLUGINS=["apoc"]
       - NEO4J_dbms_security_procedures_allowlist=apoc.*
       - NEO4J_dbms_security_procedures_unrestricted=apoc.*
+      - NEO4J_dbms_security_allow__csv__import__from__file__urls=true
+      - NEO4J_dbms_cypher_lenient__create__relationship=true
+      - NEO4J_apoc_import_file_enabled=true
+      - NEO4J_apoc_export_file_enabled=true
+      - NEO4J_apoc_trigger_enabled=true
+      - NEO4J_db_temporal_timezone=Europe/Prague
+      - NEO4J_dbms_usage__report_enabled=false
     volumes:
-      - "./db/neo4j/dev-instance/data:/data"
-      - "./db/neo4j/dev-instance/logs:/logs"
-      - "./db/neo4j/dev-instance/plugins:/plugins"
-      - "./db/neo4j/dev-instance/conf:/conf"
-      - "./db/neo4j/dev-instance/import:/var/lib/neo4j/import"
+      - "./db/neo4j/dev-instance-v5/data:/data"
+      - "./db/neo4j/dev-instance-v5/logs:/logs"
+      - "./db/neo4j/dev-instance-v5/plugins:/plugins"
+      - "./db/neo4j/dev-instance-v5/import:/var/lib/neo4j/import"
     networks:
       - panda-dev-net
     ports:
       - "7470:7474"
       - "7680:7687"
-    platform: linux/amd64

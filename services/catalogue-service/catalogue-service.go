@@ -1,6 +1,7 @@
 package catalogueService
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,12 +11,12 @@ import (
 	codebookModels "panda/apigateway/services/codebook-service/models"
 
 	"github.com/google/uuid"
-	"github.com/neo4j/neo4j-go-driver/v4/neo4j"
+	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 	"github.com/rs/zerolog/log"
 )
 
 type CatalogueService struct {
-	neo4jDriver *neo4j.Driver
+	neo4jDriver *neo4j.DriverWithContext
 	jwtSecret   string
 }
 
@@ -71,15 +72,17 @@ type ICatalogueService interface {
 }
 
 // Create new security service instance
-func NewCatalogueService(settings *config.Config, driver *neo4j.Driver) ICatalogueService {
+func NewCatalogueService(settings *config.Config, driver *neo4j.DriverWithContext) ICatalogueService {
 
 	return &CatalogueService{neo4jDriver: driver, jwtSecret: settings.JwtSecret}
 }
 
 func (svc *CatalogueService) GetCatalogueCategoriesByParentPath(parentPath string) (categories []models.CatalogueCategory, err error) {
+	ctx := context.Background()
 
 	// Open a new Session
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	//get all categories by parent path
 	query := CatalogueCategoriesByParentPathQuery(parentPath)
@@ -91,9 +94,11 @@ func (svc *CatalogueService) GetCatalogueCategoriesByParentPath(parentPath strin
 }
 
 func (svc *CatalogueService) GetCatalogueCategoriesRecursiveByParentUID(parentUID string) (categories []models.CatalogueCategoryTreeItem, err error) {
+	ctx := context.Background()
 
 	// Open a new Session
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	//get all categories by parent path
 	query := CatalogueSubCategoriesByParentQuery(parentUID)
@@ -104,7 +109,7 @@ func (svc *CatalogueService) GetCatalogueCategoriesRecursiveByParentUID(parentUI
 	return categories, err
 }
 
-func (svc *CatalogueService) resolveSortPropertyTypes(session neo4j.Session, sorting *[]helpers.Sorting) (sortPropertyTypes, error) {
+func (svc *CatalogueService) resolveSortPropertyTypes(session neo4j.SessionWithContext, sorting *[]helpers.Sorting) (sortPropertyTypes, error) {
 	uids := collectCustomPropertySortUids(sorting)
 	if len(uids) == 0 {
 		return sortPropertyTypes{}, nil
@@ -123,8 +128,10 @@ func (svc *CatalogueService) resolveSortPropertyTypes(session neo4j.Session, sor
 }
 
 func (svc *CatalogueService) GetCatalogueItems(search string, categoryUid string, pageSize int, page int, filering *[]helpers.ColumnFilter, sorting *[]helpers.Sorting) (result helpers.PaginationResult[models.CatalogueItemSimple], err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	propTypes, err := svc.resolveSortPropertyTypes(session, sorting)
 	if err != nil {
@@ -156,7 +163,9 @@ func (svc *CatalogueService) GetCatalogueItems(search string, categoryUid string
 }
 
 func (svc *CatalogueService) GetCatalogueCategoryItemsCountRecursive(categoryUID string) (result int64, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := GetCatalogueCategoryItemsCountRecursiveQuery(categoryUID)
 	result, err = helpers.GetNeo4jSingleRecordSingleValue[int64](session, query)
@@ -165,7 +174,9 @@ func (svc *CatalogueService) GetCatalogueCategoryItemsCountRecursive(categoryUID
 }
 
 func (svc *CatalogueService) GetCatalogueItemWithDetailsByUid(uid string) (result models.CatalogueItem, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := CatalogueItemWithDetailsByUidQuery(uid)
 	result, err = helpers.GetNeo4jSingleRecordAndMapToStruct[models.CatalogueItem](session, query)
@@ -210,7 +221,9 @@ func (svc *CatalogueService) GetCatalogueItemWithDetailsByUid(uid string) (resul
 }
 
 func (svc *CatalogueService) GetCatalogueCategoryWithDetailsByUid(uid string) (result models.CatalogueCategory, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := CatalogueCategoryWithDetailsQuery(uid)
 	result, err = helpers.GetNeo4jSingleRecordAndMapToStruct[models.CatalogueCategory](session, query)
@@ -219,7 +232,9 @@ func (svc *CatalogueService) GetCatalogueCategoryWithDetailsByUid(uid string) (r
 }
 
 func (svc *CatalogueService) GetCatalogueCategoryWithDetailsForCopyByUid(uid string) (result models.CatalogueCategory, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := CatalogueCategoryWithDetailsForCopyQuery(uid)
 	result, err = helpers.GetNeo4jSingleRecordAndMapToStruct[models.CatalogueCategory](session, query)
@@ -228,7 +243,9 @@ func (svc *CatalogueService) GetCatalogueCategoryWithDetailsForCopyByUid(uid str
 }
 
 func (svc *CatalogueService) UpdateCatalogueCategory(catalogueCategory *models.CatalogueCategory) (err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	//get the original record from db to compare because of the delete
 	originalItem, err := svc.GetCatalogueCategoryWithDetailsByUid(catalogueCategory.UID)
@@ -242,8 +259,10 @@ func (svc *CatalogueService) UpdateCatalogueCategory(catalogueCategory *models.C
 }
 
 func (svc *CatalogueService) PatchCatalogueCategory(uid string, fields *models.PatchCatalogueCategoryFields, userUID string) (result models.CatalogueCategory, err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	// Only the scalar fields (name, code, systemType) are needed to diff/audit — read just
 	// those rather than the full category-detail graph.
@@ -280,7 +299,9 @@ func (svc *CatalogueService) PatchCatalogueCategory(uid string, fields *models.P
 }
 
 func (svc *CatalogueService) CreateCatalogueCategory(catalogueCategory *models.CatalogueCategory) (err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	//use this hybrid update/create method
 	query := UpdateCatalogueCategoryQuery(catalogueCategory, nil)
@@ -290,8 +311,10 @@ func (svc *CatalogueService) CreateCatalogueCategory(catalogueCategory *models.C
 }
 
 func (svc *CatalogueService) GetCatalogueCategoryImageByUid(uid string) (result string, err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := CatalogueCategoryImageByUidQuery(uid)
 	result, err = helpers.GetNeo4jSingleRecordSingleValue[string](session, query)
@@ -300,8 +323,10 @@ func (svc *CatalogueService) GetCatalogueCategoryImageByUid(uid string) (result 
 }
 
 func (svc *CatalogueService) GetCatalogueItemImageByUid(uid string) (result string, err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := CatalogueItemImageByUidQuery(uid)
 	result, err = helpers.GetNeo4jSingleRecordSingleValue[string](session, query)
@@ -310,8 +335,10 @@ func (svc *CatalogueService) GetCatalogueItemImageByUid(uid string) (result stri
 }
 
 func (svc *CatalogueService) DeleteCatalogueCategory(uid string) (err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	//we have to check if this category has some items - if so we cant delete category
 	itemsCount, err := svc.GetCatalogueCategoryItemsCountRecursive(uid)
@@ -328,8 +355,10 @@ func (svc *CatalogueService) DeleteCatalogueCategory(uid string) (err error) {
 }
 
 func (svc *CatalogueService) GetUnitsCodebook() (result []codebookModels.Codebook, err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := GetUnitsCodebookQuery()
 	result, err = helpers.GetNeo4jArrayOfNodes[codebookModels.Codebook](session, query)
@@ -338,8 +367,10 @@ func (svc *CatalogueService) GetUnitsCodebook() (result []codebookModels.Codeboo
 }
 
 func (svc *CatalogueService) GetPropertyTypesCodebook() (result []codebookModels.Codebook, err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := GetPropertyTypesCodebookQuery()
 	result, err = helpers.GetNeo4jArrayOfNodes[codebookModels.Codebook](session, query)
@@ -393,8 +424,10 @@ func (svc *CatalogueService) createSubChildsRecusive(childs *[]models.CatalogueC
 }
 
 func (svc *CatalogueService) GetManufacturersCodebook(searchString string, limit int) (result []codebookModels.Codebook, err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := ManufacturersForAutocompletQuery(searchString, limit)
 	result, err = helpers.GetNeo4jArrayOfNodes[codebookModels.Codebook](session, query)
@@ -405,8 +438,10 @@ func (svc *CatalogueService) GetManufacturersCodebook(searchString string, limit
 }
 
 func (svc *CatalogueService) GetCatalogueCategoriesCodebook(searchString string, limit int) (result []codebookModels.Codebook, err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := CatalogueCategoriesForAutocompleteQuery(searchString, limit)
 	result, err = helpers.GetNeo4jArrayOfNodes[codebookModels.Codebook](session, query)
@@ -417,8 +452,10 @@ func (svc *CatalogueService) GetCatalogueCategoriesCodebook(searchString string,
 }
 
 func (svc *CatalogueService) CreateNewCatalogueItem(catalogueItem *models.CatalogueItem, userUID string) (result models.CatalogueItem, err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	//create new item
 	query := NewCatalogueItemQuery(catalogueItem, userUID)
@@ -433,8 +470,10 @@ func (svc *CatalogueService) CreateNewCatalogueItem(catalogueItem *models.Catalo
 }
 
 func (svc *CatalogueService) GetCatalogueCategoryPropertiesByUid(uid string, itemUID *string) (properties []models.CatalogueItemDetail, err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := CatalogueCategoryPropertiesQuery(uid)
 	properties, err = helpers.GetNeo4jArrayOfNodes[models.CatalogueItemDetail](session, query)
@@ -462,8 +501,10 @@ func (svc *CatalogueService) GetCatalogueCategoryPropertiesByUid(uid string, ite
 }
 
 func (svc *CatalogueService) GetCatalogueCategoryPhysicalItemPropertiesByUid(uid string) (properties []models.CatalogueItemDetail, err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := CatalogueCategoryPhysicalItemPropertiesQuery(uid)
 	properties, err = helpers.GetNeo4jArrayOfNodes[models.CatalogueItemDetail](session, query)
@@ -474,8 +515,10 @@ func (svc *CatalogueService) GetCatalogueCategoryPhysicalItemPropertiesByUid(uid
 }
 
 func (svc *CatalogueService) UpdateCatalogueItem(catalogueItem *models.CatalogueItem, userUID string) (result models.CatalogueItem, err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	//get the original record from db to compare because of the delete
 	originalItem, err := svc.GetCatalogueItemWithDetailsByUid(catalogueItem.Uid)
@@ -501,8 +544,10 @@ func (svc *CatalogueService) UpdateCatalogueItem(catalogueItem *models.Catalogue
 }
 
 func (svc *CatalogueService) PatchCatalogueItem(uid string, fields *models.PatchCatalogueItemFields, userUID string) (result models.CatalogueItem, err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	originalItem, err := svc.GetCatalogueItemWithDetailsByUid(uid)
 	if err != nil {
@@ -608,7 +653,9 @@ func (svc *CatalogueService) validatePatchReferences(fields *models.PatchCatalog
 }
 
 func (svc *CatalogueService) nodeExists(label, uid string) (bool, error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 	q := helpers.DatabaseQuery{
 		Query:       fmt.Sprintf("MATCH(n:%s{uid: $uid}) RETURN count(n) as c", label),
 		ReturnAlias: "c",
@@ -622,8 +669,10 @@ func (svc *CatalogueService) nodeExists(label, uid string) (bool, error) {
 }
 
 func (svc *CatalogueService) DeleteCatalogueItem(uid string, userUID string) (err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := DeleteCatalogueItemQuery(uid, userUID)
 	itemsAffected, err := helpers.WriteNeo4jAndReturnSingleValue[int64](session, query)
@@ -636,8 +685,10 @@ func (svc *CatalogueService) DeleteCatalogueItem(uid string, userUID string) (er
 }
 
 func (svc *CatalogueService) GetCatalogueCategoriesCodebookTree(search string) (result []codebookModels.CodebookTreeItem, err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := CatalogueCategoriesTreeQuery(search)
 	categoriesTreeResult, err := helpers.GetNeo4jArrayOfNodes[codebookModels.CodebookTreeItemCatalogueCategory](session, query)
@@ -669,8 +720,10 @@ func (svc *CatalogueService) convertCatalogueCategoriesTreeToCodebookTree(catego
 }
 
 func (svc *CatalogueService) GetCatalogueItemStatistics(uid string) (result []models.CatalogueStatistics, err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := CatalogueItemStatisticsQuery(uid)
 	result, err = helpers.GetNeo4jArrayOfNodes[models.CatalogueStatistics](session, query)
@@ -679,8 +732,10 @@ func (svc *CatalogueService) GetCatalogueItemStatistics(uid string) (result []mo
 }
 
 func (svc *CatalogueService) CatalogueItemsOverallStatistics() (result []models.CatalogueStatistics, err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := CatalogueItemsOverallStatisticsQuery()
 	result, err = helpers.GetNeo4jArrayOfNodes[models.CatalogueStatistics](session, query)
@@ -689,8 +744,10 @@ func (svc *CatalogueService) CatalogueItemsOverallStatistics() (result []models.
 }
 
 func (svc *CatalogueService) GetCatalogueServiceTypeByUid(uid string) (result models.CatalogueServiceType, err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	result.Uid = uid
 
@@ -700,8 +757,10 @@ func (svc *CatalogueService) GetCatalogueServiceTypeByUid(uid string) (result mo
 }
 
 func (svc *CatalogueService) GetCatalogueServiceTypes() (result []models.CatalogueServiceType, err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	result, _, err = helpers.GetMultipleNodes[models.CatalogueServiceType](session, 0, 100, "")
 
@@ -709,8 +768,10 @@ func (svc *CatalogueService) GetCatalogueServiceTypes() (result []models.Catalog
 }
 
 func (svc *CatalogueService) CreateCatalogueServiceType(catalogueServiceType *models.CatalogueServiceType, userUID string) (result models.CatalogueServiceType, err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	// Ensure UID is set
 	if catalogueServiceType.Uid == "" {
@@ -737,8 +798,10 @@ func (svc *CatalogueService) CreateCatalogueServiceType(catalogueServiceType *mo
 }
 
 func (svc *CatalogueService) UpdateCatalogueServiceType(catalogueServiceType *models.CatalogueServiceType, userUID string) (result models.CatalogueServiceType, err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	oldCatalogueServiceType, err := svc.GetCatalogueServiceTypeByUid(catalogueServiceType.Uid)
 
@@ -766,8 +829,10 @@ func (svc *CatalogueService) UpdateCatalogueServiceType(catalogueServiceType *mo
 }
 
 func (svc *CatalogueService) DeleteCatalogueServiceType(uid string, userUID string) (err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	err = helpers.WriteNeo4jAndReturnNothingMultipleQueries(session,
 		helpers.SoftDeleteNodeQuery(uid),
@@ -777,8 +842,10 @@ func (svc *CatalogueService) DeleteCatalogueServiceType(uid string, userUID stri
 }
 
 func (svc *CatalogueService) IsCatalogueNumberUnique(catalogueNumber string, excludeUid string) (bool, error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := helpers.DatabaseQuery{}
 	query.Parameters = make(map[string]interface{})

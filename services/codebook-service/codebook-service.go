@@ -1,6 +1,7 @@
 package codebookService
 
 import (
+	"context"
 	"panda/apigateway/config"
 	"panda/apigateway/helpers"
 	catalogueService "panda/apigateway/services/catalogue-service"
@@ -14,11 +15,11 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/labstack/gommon/log"
-	"github.com/neo4j/neo4j-go-driver/v4/neo4j"
+	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 )
 
 type CodebookService struct {
-	neo4jDriver         *neo4j.Driver
+	neo4jDriver         *neo4j.DriverWithContext
 	catalogueService    catalogueService.ICatalogueService
 	securityService     securityService.ISecurityService
 	systemsService      systemsService.ISystemsService
@@ -38,7 +39,7 @@ type ICodebookService interface {
 
 // Create new security service instance
 func NewCodebookService(settings *config.Config,
-	driver *neo4j.Driver,
+	driver *neo4j.DriverWithContext,
 	catalogueService catalogueService.ICatalogueService,
 	securityService securityService.ISecurityService,
 	systemsService systemsService.ISystemsService,
@@ -118,7 +119,8 @@ func (svc *CodebookService) GetCodebook(codebookCode string, searchString string
 	return codebookResponse, err
 }
 
-func getSimpleCodebookRecords(neo4jDriver *neo4j.Driver, codebookCode string, facilityCode string, userUID string, userRoles []string) (result []models.Codebook, err error) {
+func getSimpleCodebookRecords(neo4jDriver *neo4j.DriverWithContext, codebookCode string, facilityCode string, userUID string, userRoles []string) (result []models.Codebook, err error) {
+	ctx := context.Background()
 
 	codebookDefinition := codebooksMap[codebookCode]
 
@@ -128,6 +130,7 @@ func getSimpleCodebookRecords(neo4jDriver *neo4j.Driver, codebookCode string, fa
 			if codebookDefinition.NodeLabel != "" {
 				// Open a new Session
 				session, _ := helpers.NewNeo4jSession(*neo4jDriver)
+				defer session.Close(ctx)
 
 				dbquery := helpers.DatabaseQuery{}
 				dbquery.Query = `				
@@ -175,6 +178,7 @@ func (svc *CodebookService) GetCodebookTree(codebookCode string, facilityCode st
 }
 
 func (svc *CodebookService) CreateNewCodebook(codebookCode string, facilityCode string, userUID string, userRoles []string, codebook *models.Codebook) (result models.Codebook, err error) {
+	ctx := context.Background()
 
 	codebookDefinition := codebooksMap[codebookCode]
 
@@ -184,6 +188,7 @@ func (svc *CodebookService) CreateNewCodebook(codebookCode string, facilityCode 
 			if codebookDefinition.NodeLabel != "" {
 				// Open a new Session
 				session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+				defer session.Close(ctx)
 
 				dbquery := helpers.DatabaseQuery{}
 				dbquery.Query = `				
@@ -220,6 +225,7 @@ func (svc *CodebookService) CreateNewCodebook(codebookCode string, facilityCode 
 }
 
 func (svc *CodebookService) UpdateCodebook(codebookCode string, facilityCode string, userUID string, userRoles []string, codebook *models.Codebook) (result models.Codebook, err error) {
+	ctx := context.Background()
 
 	codebookDefinition := codebooksMap[codebookCode]
 
@@ -229,6 +235,7 @@ func (svc *CodebookService) UpdateCodebook(codebookCode string, facilityCode str
 			if codebookDefinition.NodeLabel != "" {
 				// Open a new Session
 				session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+				defer session.Close(ctx)
 
 				trimmedCode := strings.TrimSpace(codebook.Code)
 
@@ -272,6 +279,7 @@ func (svc *CodebookService) UpdateCodebook(codebookCode string, facilityCode str
 }
 
 func (svc *CodebookService) DeleteCodebook(codebookCode string, facilityCode string, userUID string, userRoles []string, codebookUID string) (err error) {
+	ctx := context.Background()
 
 	codebookDefinition := codebooksMap[codebookCode]
 
@@ -281,6 +289,7 @@ func (svc *CodebookService) DeleteCodebook(codebookCode string, facilityCode str
 			if codebookDefinition.NodeLabel != "" {
 				// Open a new Session
 				session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+				defer session.Close(ctx)
 
 				dbquery := helpers.DatabaseQuery{}
 				dbquery.Query = `				

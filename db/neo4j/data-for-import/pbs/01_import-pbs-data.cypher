@@ -43,7 +43,7 @@ with line
     itm.name = coalesce(itm.name,catItem.name, line.name),
     itm.serialNumber = coalesce(itm.serialNumber, line.serialNumber),
     itm.deleted = false, 
-    itm.uid = coalesce(itm.uid, apoc.create.uuid()),
+    itm.uid = coalesce(itm.uid, randomUUID()),
     itm.touch_by_import = true,
     itm.parentSystemImportUid = line.TargetsystemGUID, 
     itm.itemUsageImport = line.ItemUsage,
@@ -62,7 +62,7 @@ with line
     o.requestNumber = coalesce(o.requestNumber, line.pbsVerso),
     catItem.name = coalesce(catItem.name, coalesce(line.PandaPartNumber, line.cataloguePartNumber)),
     itm.name = coalesce(itm.name,catItem.name, line.name),
-    catItem.uid = coalesce(catItem.uid, apoc.create.uuid()),
+    catItem.uid = coalesce(catItem.uid, randomUUID()),
     catItem.catalogueNumber = coalesce(catItem.catalogueNumber, coalesce(line.PandaPartNumber, line.cataloguePartNumber)),
     catItem.deleted = false, 
     catItem.touch_by_import = true, 
@@ -78,7 +78,7 @@ WITH itm
 MATCH(parentSystem:System{uid: itm.parentSystemImportUid})
 MERGE(parentSystem)-[:HAS_SUBSYSTEM]->(s:System)-[:CONTAINS_ITEM]->(itm)
 SET 
-s.uid = coalesce(s.uid, apoc.create.uuid()),
+s.uid = coalesce(s.uid, randomUUID()),
 s.name = itm.name,
 s.deleted = false,
 s.systemLevel = coalesce(s.systemLevel, "SUBSYSTEMS_AND_PARTS"),

@@ -11,7 +11,7 @@ CALL {
   MERGE(o)-[ol:HAS_ORDER_LINE]->(itm)
   WITH line, f, o, ol, itm, catItem limit 1 
   MERGE(itm)-[:IS_BASED_ON]->(catItem) 
-  WITH line, f, o,ol, itm, catItem, case when line.serialNumber <> "" then trim(line.serialNumber) else itm.serialNumber end as itmSerialNumber, case when itm.uid is null then apoc.create.uuid() else itm.uid end as itmUid
+  WITH line, f, o,ol, itm, catItem, case when line.serialNumber <> "" then trim(line.serialNumber) else itm.serialNumber end as itmSerialNumber, case when itm.uid is null then randomUUID() else itm.uid end as itmUid
   SET 
     ol.isDelivered = true,
     itm.name = case when catItem.name = "" or catItem.name is null then line.name else catItem.name end, 
@@ -23,7 +23,7 @@ CALL {
     itm.supplierImport = trim(line.manufacturer), 
     itm.lastUpdateTime = datetime(), 
     itm.lastUpdatedBy = "admin"
-  WITH line, f, o, catItem, case when o.uid is null then apoc.create.uuid() else o.uid end as oUid, case when o.name is null then "Order " + line.orderId else o.name end as oName
+  WITH line, f, o, catItem, case when o.uid is null then randomUUID() else o.uid end as oUid, case when o.name is null then "Order " + line.orderId else o.name end as oName
   SET 
   o.uid = oUid, 
   o.deleted = false, 
@@ -31,7 +31,7 @@ CALL {
   o.imported_qr_code = true, 
   o.lastUpdateTime = datetime("2023-01-01"), 
   o.lastUpdatedBy = "admin"
-  WITH line, f, catItem, case when catItem.uid is null then apoc.create.uuid() else catItem.uid end as catItemUid
+  WITH line, f, catItem, case when catItem.uid is null then randomUUID() else catItem.uid end as catItemUid
   SET 
   catItem.name = case when catItem.name = "" or catItem.name is null then line.name else catItem.name end,
   catItem.uid = catItemUid, 
@@ -52,7 +52,7 @@ WITH itm
 MATCH(parentSystem:System{uid: itm.parentSystemImportUid})
 MERGE(parentSystem)-[:HAS_SUBSYSTEM]->(s:System)-[:CONTAINS_ITEM]->(itm)
 SET 
-s.uid = case when s.uid is null then apoc.create.uuid() else s.uid end,
+s.uid = case when s.uid is null then randomUUID() else s.uid end,
 s.name = itm.name,
 s.deleted = false,
 s.systemLevel = coalesce(s.systemLevel, "SUBSYSTEMS_AND_PARTS"),
