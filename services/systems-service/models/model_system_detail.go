@@ -70,6 +70,7 @@ type SystemDetailCatalogueItem struct {
 	UID             string       `json:"uid"`
 	Name            string       `json:"name"`
 	CatalogueNumber *string      `json:"catalogueNumber"`
+	Description     *string      `json:"description"`
 	Category        *CodebookRef `json:"category"`
 	Supplier        *CodebookRef `json:"supplier"`
 }
