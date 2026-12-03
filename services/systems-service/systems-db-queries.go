@@ -142,7 +142,8 @@ func CreateNewSystemQuery(newSystem *models.System, facilityCode string, userUID
 	}
 
 	if newSystem.ParentUID != nil && *newSystem.ParentUID != "" {
-		result.Query += `WITH s MATCH(parent:System{uid:$parentUID}) MERGE(parent)-[:HAS_SUBSYSTEM]->(s) `
+		result.Query += `WITH s MATCH(parent:System{uid:$parentUID}) MERGE(parent)-[:HAS_SUBSYSTEM]->(s)
+		WITH s, parent MATCH(u:User{uid: $lastUpdateBy}) ` + markTreeNodeCypher("parent", "u", "null") + ` WITH s `
 		result.Parameters["parentUID"] = *newSystem.ParentUID
 	}
 
@@ -900,6 +901,7 @@ func SaveNewSystemCodesQuery(systemTypeUID string, zoneUID string, systemCodePre
 	})-[:BELONGS_TO_FACILITY]->(f)
 	CREATE(parent)-[:HAS_SUBSYSTEM]->(sys)
 	CREATE(sys)-[:HAS_SYSTEM_TYPE]->(st)
+	` + markTreeNodeCypher("parent", "u", "null") + `
 	CREATE(sys)-[:HAS_ZONE]->(z)
 	` + insertAuditCypher("sys", "u", "") + `
 	RETURN {
@@ -3053,7 +3055,7 @@ func CreateNewSystemForNewSystemCodeQuery(parentUID, systemCode, systemTypeUID, 
 	CREATE(s)-[:HAS_SYSTEM_TYPE]->(st)
 	CREATE(s)-[:HAS_ZONE]->(z)
 	CREATE(parent)-[:HAS_SUBSYSTEM]->(s)
-	` + insertAuditCypher("s", "u", "") + `
+	` + markTreeNodeCypher("parent", "u", "null") + insertAuditCypher("s", "u", "") + `
 	RETURN s.uid as result`
 
 	result.ReturnAlias = "result"
@@ -3126,9 +3128,10 @@ func MovePhysicalItemQuery(movementInfo *models.PhysicalItemMovement, userUID st
 	 destination.lastUpdateBy = u.username
 	CREATE(destination)-[:CONTAINS_ITEM]->(itm) `
 	if movementInfo.ParentSystemUID != "" {
-		result.Query += `WITH destination, itm
+		result.Query += `WITH destination, itm, u
 		 MATCH(parent:System{uid: $parentSystemUid}) 
-		 CREATE(parent)-[:HAS_SUBSYSTEM]->(destination) `
+		 CREATE(parent)-[:HAS_SUBSYSTEM]->(destination)
+		 ` + markTreeNodeCypher("parent", "u", "null") + ` `
 	}
 
 	if movementInfo.Location != nil {
@@ -3304,7 +3307,7 @@ func ReplacePhysicalItemsQuery(movementInfo *models.PhysicalItemMovement, userUI
 	lastUpdateBy: u.username, 
 	deleted: false})-[:BELONGS_TO_FACILITY]->(f)
 	CREATE(parentSystem)-[:HAS_SUBSYSTEM]->(oldSystem)
-	` + insertAuditCypher("oldSystem", "u", "") + `
+	` + markTreeNodeCypher("parentSystem", "u", "null") + insertAuditCypher("oldSystem", "u", "") + `
 	CREATE(oldSystem)-[:CONTAINS_ITEM]->(destinationItem)
 	CREATE(destinationSystem)-[:CONTAINS_ITEM]->(sourceItem)
 	DELETE rDest, rSource
@@ -3331,12 +3334,15 @@ func ReplacePhysicalItemsQuery(movementInfo *models.PhysicalItemMovement, userUI
 func MoveSystemsQuery(movementInfo *models.SystemsMovement, userUID string) (result helpers.DatabaseQuery) {
 
 	result.Query = `
+	MATCH(u:User{uid: $userUID})
 	MATCH(newParent:System{uid: $newParentUID})
 	MATCH(oldParent:System)-[rOld:HAS_SUBSYSTEM]->(s:System) WHERE s.uid in $systemsToMoveUids
 	CREATE(newParent)-[:HAS_SUBSYSTEM]->(s)
 	DELETE rOld
 	CREATE (s)-[:WAS_MOVED_FROM { at: datetime(), userUid: $userUID }]->(oldParent)
-	RETURN DISTINCT newParent.uid as result`
+	WITH DISTINCT newParent, u
+	` + markTreeNodeCypher("newParent", "u", "null") + `
+	RETURN newParent.uid as result`
 
 	result.ReturnAlias = "result"
 	result.Parameters = make(map[string]interface{})
@@ -3391,12 +3397,15 @@ func CopySystemsQuery(request *models.SystemCopyRequest, facilityCode string, us
 		WITH root, destination, f, u, n, apoc.create.uuid() AS newUid
 		CREATE (c:System{uid:newUid, deleted:false, lastUpdateTime: datetime(), lastUpdatedBy: u.lastName + " " + u.firstName})-[:BELONGS_TO_FACILITY]->(f)
 		SET c.name = n.name,
-			c.systemLevel = n.systemLevel
+			c.systemLevel = n.systemLevel,
+			c.isTreeNode = n.isTreeNode
 		WITH root, destination, u, collect({old: n.uid, new: c.uid}) AS pairs
 		WITH root.uid AS rootOldUid, destination, u, pairs
 		WITH rootOldUid, destination, u, pairs, [x IN pairs WHERE x.old = rootOldUid][0].new AS rootNewUid
 		MATCH (rootCopy:System{uid: rootNewUid})
 		MERGE (destination)-[:HAS_SUBSYSTEM]->(rootCopy)
+		WITH rootNewUid, pairs, u, destination
+		` + markTreeNodeCypher("destination", "u", "null") + `
 		WITH rootNewUid, pairs, u
 		CALL {
 			WITH pairs
@@ -3472,6 +3481,8 @@ func CreateNewSystemFromJiraQuery(request *models.JiraSystemImportRequest, facil
 	MERGE(s)-[:HAS_SYSTEM_TYPE]->(st)
 	MERGE(parent)-[:HAS_SUBSYSTEM]->(s)
 	
+	WITH DISTINCT s, u, parent
+	` + markTreeNodeCypher("parent", "u", "null") + `
 	WITH DISTINCT s, u
 	` + insertAuditCypher("s", "u", "s._created") + `
 	REMOVE s._created
