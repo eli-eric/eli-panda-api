@@ -70,6 +70,7 @@ type SystemDetailCatalogueItem struct {
 	UID             string       `json:"uid"`
 	Name            string       `json:"name"`
 	CatalogueNumber *string      `json:"catalogueNumber"`
+	Description     *string      `json:"description"`
 	Category        *CodebookRef `json:"category"`
 	Supplier        *CodebookRef `json:"supplier"`
 }
@@ -169,6 +170,7 @@ type SpareSystemRef struct {
 	Name         string                   `json:"name"`
 	SystemCode   *string                  `json:"systemCode"`
 	SystemLevel  *string                  `json:"systemLevel"`
+	SpCoverage   *float64                 `json:"sp_coverage"`
 	ParentPath   []SystemSimpleResponse   `json:"parentPath"`
 	Location     *CodebookRef             `json:"location"`
 	PhysicalItem *SpareSystemPhysicalItem `json:"physicalItem"`
