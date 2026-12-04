@@ -46,6 +46,7 @@ type ISystemsService interface {
 	DeleteSystemRecursive(uid, userUid string) (err error)
 	EnsureNotContainerSubtree(uid string) error
 	GetFacilityDefaultSystems(facilityCode string) (models.FacilityDefaultSystems, error)
+	SearchPhysicalItems(facilityCode string, filter models.PhysicalItemSearch, pagination *helpers.Pagination) (helpers.PaginationResult[models.PhysicalItemSearchRow], error)
 	SetFacilityDefaultSystems(facilityCode, userUID string, req *models.SetDefaultSystemsRequest) (models.FacilityDefaultSystems, error)
 	GetSystemsAutocompleteCodebook(searchText string, limit int, facilityCode string, filter *[]helpers.Filter) (result []codebookModels.Codebook, err error)
 	GetSystemsWithSearchAndPagination(search string, facilityCode string, pagination *helpers.Pagination, sorting *[]helpers.Sorting, filering *[]helpers.ColumnFilter) (result helpers.PaginationResult[models.System], err error)
