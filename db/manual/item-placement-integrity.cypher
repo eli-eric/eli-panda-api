@@ -72,7 +72,18 @@ RETURN 'A8 legacy status' AS check, s.uid AS systemUid, s.name AS systemName, s.
        exists((s)-[:HAS_SUBSYSTEM]->(:System{deleted: false})) AS hasLiveChildren
 ORDER BY status, systemName;
 
-// A9. Summary counts.
+// A9. Placed items whose order line is not delivered (HAS_ORDER_LINE.isDelivered not true).
+// GET /v1/physical-items hides them unless includeUndelivered=true — legacy installed items
+// without the flag would disappear from the default picker. Per facility of the live holder.
+MATCH (f:Facility)<-[:BELONGS_TO_FACILITY]-(s:System{deleted: false})-[:CONTAINS_ITEM]->(i:Item)<-[ol:HAS_ORDER_LINE]-(:Order)
+WHERE coalesce(i.deleted, false) = false AND coalesce(ol.isDelivered, false) = false
+RETURN 'A9 placed but not delivered' AS check, f.code AS facility,
+       count(DISTINCT i) AS items,
+       count(DISTINCT CASE WHEN ol.isDelivered IS NULL THEN i END) AS itemsWithoutFlag,
+       count(DISTINCT CASE WHEN ol.isDelivered = false THEN i END) AS itemsFlaggedFalse
+ORDER BY facility;
+
+// A10. Summary counts.
 CALL { MATCH (s:System)-[:CONTAINS_ITEM]->(i:Item) WITH s, count(i) AS c WHERE c > 1 RETURN count(s) AS a1 }
 CALL { MATCH (s:System)-[:CONTAINS_ITEM]->(i:Item) WITH i, count(s) AS c WHERE c > 1 RETURN count(i) AS a2 }
 CALL { MATCH (i:Item)<-[:CONTAINS_ITEM]-(:System) WHERE coalesce(i.deleted, false) = false
@@ -82,9 +93,11 @@ CALL { MATCH (s:System) WHERE coalesce(s.deleted, false) = false AND NOT exists(
 CALL { MATCH (spare:System)-[r:IS_SPARE_FOR]->() WHERE coalesce(spare.deleted, false) = true OR NOT exists((spare)-[:CONTAINS_ITEM]->(:Item)) RETURN count(r) AS a6 }
 CALL { MATCH (:Facility)-[:HAS_DEFAULT_SYSTEM]->(:System)-[r:CONTAINS_ITEM]->(:Item) RETURN count(r) AS a7 }
 CALL { MATCH (s:System) WHERE s.status IS NOT NULL RETURN count(s) AS a8 }
+CALL { MATCH (:System{deleted: false})-[:CONTAINS_ITEM]->(i:Item)<-[ol:HAS_ORDER_LINE]-(:Order)
+       WHERE coalesce(i.deleted, false) = false AND coalesce(ol.isDelivered, false) = false RETURN count(DISTINCT i) AS a9 }
 RETURN a1 AS systemsWithManyItems, a2 AS itemsWithManyHolders, a3 AS itemsOnlyInDeletedSystems,
        a4 AS unplacedItems, a5 AS systemsWithoutFacility, a6 AS phantomSpareLinks,
-       a7 AS itemsDirectlyInContainer, a8 AS legacyStatusSystems;
+       a7 AS itemsDirectlyInContainer, a8 AS legacyStatusSystems, a9 AS placedButUndeliveredItems;
 
 
 // -------------------------------------------------------------------------------------
@@ -92,13 +105,16 @@ RETURN a1 AS systemsWithManyItems, a2 AS itemsWithManyHolders, a3 AS itemsOnlyIn
 // -------------------------------------------------------------------------------------
 
 // B1 (A7). Re-wrap items held directly by a container into their own subsystem
-// "<catalogue name> · EUN <eun>" at SUBSYSTEMS_AND_PARTS (same shape the placement API creates).
+// "<catalogue name> · EUN <eun>" (same shape the placement API creates): level
+// SUBSYSTEMS_AND_PARTS in Stock, TRASH in Trash, marked containerHolder = true so the
+// placement API auto-deletes it once emptied. The container level must allow that child level
+// (Stock: KEY_SYSTEMS / SUBSYSTEMS_AND_PARTS; Trash: TECHNOLOGY_UNIT / KEY_SYSTEMS / SUBSYSTEMS_AND_PARTS).
 MATCH (u:User{uid: $userUid})
 MATCH (f:Facility)-[d:HAS_DEFAULT_SYSTEM]->(c:System)-[r:CONTAINS_ITEM]->(i:Item)
-WITH u, f, c, r, i,
+WITH u, f, c, r, i, CASE d.purpose WHEN 'TRASH' THEN 'TRASH' ELSE 'SUBSYSTEMS_AND_PARTS' END AS slotLevel,
      coalesce(head([(i)-[:IS_BASED_ON]->(ci:CatalogueItem) | ci.name]), i.name, 'Item') +
      CASE WHEN i.eun IS NULL OR i.eun = '' THEN '' ELSE ' \u00B7 EUN ' + i.eun END AS slotName
-CREATE (slot:System{uid: apoc.create.uuid(), name: slotName, systemLevel: 'SUBSYSTEMS_AND_PARTS', deleted: false,
+CREATE (slot:System{uid: apoc.create.uuid(), name: slotName, systemLevel: slotLevel, deleted: false, containerHolder: true,
                     lastUpdateTime: datetime(), lastUpdatedBy: u.lastName + ' ' + u.firstName})-[:BELONGS_TO_FACILITY]->(f)
 CREATE (c)-[:HAS_SUBSYSTEM]->(slot)
 DELETE r
@@ -109,8 +125,8 @@ FOREACH (x IN [(c)-[:HAS_LOCATION]->(l) | l] | CREATE (slot)-[:HAS_LOCATION]->(x
 FOREACH (x IN [(c)-[:HAS_ZONE]->(z) | z] | CREATE (slot)-[:HAS_ZONE]->(x))
 CREATE (slot)-[:WAS_UPDATED_BY{at: datetime(), action: 'INSERT',
   changes: apoc.convert.toJson([{field: 'name', type: 'string', oldValue: null, newValue: slotName},
-                                {field: 'systemLevel', type: 'string', oldValue: null, newValue: 'SUBSYSTEMS_AND_PARTS'}])}]->(u)
-RETURN c.uid AS containerUid, slot.uid AS slotUid, slotName, i.uid AS itemUid;
+                                {field: 'systemLevel', type: 'string', oldValue: null, newValue: slotLevel}])}]->(u)
+RETURN c.uid AS containerUid, slot.uid AS slotUid, slotName, slotLevel, i.uid AS itemUid;
 
 // B2 (A6). Remove phantom spare links (spare system empty or deleted) with audit on both sides,
 // then recalculate the coverage of the affected systems.
