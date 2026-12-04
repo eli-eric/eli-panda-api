@@ -102,6 +102,7 @@ func systemContainer(s *placementSystemState) *string {
 func placementEntry(m plannedMove, direction string, counterpart *models.PlacementCounterpart) helpers.ChangeEntry {
 	value := &models.PlacementChangeValue{
 		UID: m.item.UID, EUN: m.item.EUN, CatalogueName: m.item.CatalogueName,
+		Name: nonBlank(m.item.Name), SerialNumber: m.item.SerialNumber,
 		Direction: direction, Operation: m.operation, Counterpart: counterpart,
 	}
 	if direction == "OUT" {
@@ -254,7 +255,18 @@ func targetRef(t placementTarget, dryRun bool) models.PlacementSystemRef {
 }
 
 func itemRef(item *placementItemState) models.PlacementItemRef {
-	return models.PlacementItemRef{UID: item.UID, EUN: item.EUN, CatalogueName: item.CatalogueName}
+	return models.PlacementItemRef{
+		UID: item.UID, EUN: item.EUN, CatalogueName: item.CatalogueName,
+		Name: nonBlank(item.Name), SerialNumber: item.SerialNumber,
+	}
+}
+
+// nonBlank maps "" (the item query coalesces a missing name to "") to nil.
+func nonBlank(value string) *string {
+	if strings.TrimSpace(value) == "" {
+		return nil
+	}
+	return &value
 }
 
 // renderPlacementPlan is the API view of a plan; operationID nil = dry run.

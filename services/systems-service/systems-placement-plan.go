@@ -50,6 +50,7 @@ type placementItemState struct {
 	UID             string              `json:"uid"`
 	Name            string              `json:"name"`
 	EUN             *string             `json:"eun"`
+	SerialNumber    *string             `json:"serialNumber"`
 	CatalogueName   *string             `json:"catalogueName"`
 	Deleted         bool                `json:"deleted"`
 	Holders         []string            `json:"holders"`

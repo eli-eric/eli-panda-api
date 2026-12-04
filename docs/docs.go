@@ -9312,6 +9312,13 @@ const docTemplate = `{
                 "eun": {
                     "type": "string"
                 },
+                "name": {
+                    "description": "Name / SerialNumber let clients label items that have no EUN or catalogue item.",
+                    "type": "string"
+                },
+                "serialNumber": {
+                    "type": "string"
+                },
                 "uid": {
                     "type": "string"
                 }

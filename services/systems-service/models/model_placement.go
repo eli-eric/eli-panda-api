@@ -81,6 +81,9 @@ type PlacementItemRef struct {
 	UID           string  `json:"uid"`
 	EUN           *string `json:"eun"`
 	CatalogueName *string `json:"catalogueName"`
+	// Name / SerialNumber let clients label items that have no EUN or catalogue item.
+	Name         *string `json:"name"`
+	SerialNumber *string `json:"serialNumber"`
 }
 
 type PlacementMove struct {
@@ -147,6 +150,8 @@ type PlacementChangeValue struct {
 	UID           string                `json:"uid"`
 	EUN           *string               `json:"eun"`
 	CatalogueName *string               `json:"catalogueName"`
+	Name          *string               `json:"name"`
+	SerialNumber  *string               `json:"serialNumber"`
 	Direction     string                `json:"direction"`
 	Operation     string                `json:"operation"`
 	Counterpart   *PlacementCounterpart `json:"counterpart"`

@@ -334,3 +334,27 @@ func TestPlacementWriteQueriesReturnRowCount(t *testing.T) {
 	assert.Contains(t, placementAttachQuery("i", nil, "s", "MOVE", "op", "u", nil).Query, "count(*)")
 	assert.Contains(t, placementDeleteQuery("s", "u", "op", false).Query, "count(*)")
 }
+
+func TestItemRef_CarriesNameAndSerialForReadableLabels(t *testing.T) {
+	ref := itemRef(&placementItemState{UID: "i-x", Name: "Photo detector", SerialNumber: sp("SN-48")})
+	if assert.NotNil(t, ref.Name) {
+		assert.Equal(t, "Photo detector", *ref.Name)
+	}
+	if assert.NotNil(t, ref.SerialNumber) {
+		assert.Equal(t, "SN-48", *ref.SerialNumber)
+	}
+
+	empty := itemRef(&placementItemState{UID: "i-y"})
+	assert.Nil(t, empty.Name, "blank item name is omitted, never sent as empty")
+	assert.Nil(t, empty.SerialNumber)
+}
+
+func TestPlacementEntry_CarriesNameAndSerial(t *testing.T) {
+	item := &placementItemState{UID: "i-x", Name: "Photo detector", SerialNumber: sp("SN-48")}
+	entry := placementEntry(plannedMove{item: item, operation: "MOVE"}, "IN", nil)
+	value, ok := entry.NewValue.(*models.PlacementChangeValue)
+	if assert.True(t, ok) {
+		assert.Equal(t, "Photo detector", *value.Name)
+		assert.Equal(t, "SN-48", *value.SerialNumber)
+	}
+}

@@ -79,6 +79,7 @@ func placementItemQuery(uid, facilityCode string) helpers.DatabaseQuery {
 			uid: itm.uid,
 			name: coalesce(itm.name, ""),
 			eun: itm.eun,
+			serialNumber: coalesce(itm.serialNumber, itm.serialNUmber),
 			catalogueName: head([(itm)-[:IS_BASED_ON]->(ci:CatalogueItem) | ci.name]),
 			deleted: coalesce(itm.deleted, false),
 			holders: [h IN holders | h.uid],
