@@ -42,6 +42,24 @@ func txSingle[T any](tx neo4j.Transaction, q helpers.DatabaseQuery) (*T, error) 
 	return &v, nil
 }
 
+// txRunExpectRows runs q (which returns count(*) AS q.ReturnAlias) and fails, rolling the
+// transaction back, when the statement matched nothing.
+func txRunExpectRows(tx neo4j.Transaction, q helpers.DatabaseQuery) error {
+	res, err := tx.Run(q.Query, q.Parameters)
+	if err != nil {
+		return err
+	}
+	rec, err := res.Single()
+	if err != nil {
+		return err
+	}
+	n, _ := rec.Get(q.ReturnAlias)
+	if count, ok := n.(int64); !ok || count == 0 {
+		return placementConflict(conflictItemMoved, "placement state changed concurrently, reload and retry")
+	}
+	return nil
+}
+
 func txRun(tx neo4j.Transaction, q helpers.DatabaseQuery) error {
 	res, err := tx.Run(q.Query, q.Parameters)
 	if err != nil {
@@ -89,6 +107,7 @@ func placementSystemQuery(uid, facilityCode string) helpers.DatabaseQuery {
 			container: ` + containerPurposeCypher("s") + `,
 			parentContainer: head([(s)<-[:HAS_SUBSYSTEM]-(:System)<-[cd:HAS_DEFAULT_SYSTEM]-(:Facility) | cd.purpose]),
 			hasLiveChildren: exists((s)-[:HAS_SUBSYSTEM]->(:System{deleted: false})),
+			containerHolder: coalesce(s.containerHolder, false),
 			spareFor: apoc.coll.sortMaps([(s)-[:IS_SPARE_FOR]->(c:System) | ` + systemRefCypher("c") + `], "^uid"),
 			responsible: head([(s)-[:HAS_RESPONSIBLE]->(x) | {uid: x.uid, name: ` + employeeNameCypher("x") + `}]),
 			location: head([(s)-[:HAS_LOCATION]->(x) | {uid: x.uid, name: x.name, code: x.code}]),
@@ -173,12 +192,13 @@ func outsideCypher(param string) string {
 func placementCreateSystemQuery(c *plannedSystem, facilityCode, userUID, operationID string, relPlan *patchPlan, insertChanges string) helpers.DatabaseQuery {
 	params := map[string]interface{}{
 		"userUID": userUID, "facilityCode": facilityCode, "parentUID": c.parent.UID, "newUID": c.uid,
-		"name": c.name, "level": c.level, "outside": c.outside, "operationId": operationID, "changes": insertChanges,
+		"name": c.name, "level": c.level, "outside": c.outside, "containerHolder": c.container != nil, "operationId": operationID, "changes": insertChanges,
 	}
 	query := `MATCH (u:User{uid: $userUID})
 		MATCH (f:Facility{code: $facilityCode})
 		MATCH (parent:System{uid: $parentUID, deleted: false})-[:BELONGS_TO_FACILITY]->(f)
 		CREATE (s:System{uid: $newUID, deleted: false, name: $name, systemLevel: $level,
+			containerHolder: CASE WHEN $containerHolder THEN true ELSE null END,
 			lastUpdateTime: datetime(), lastUpdatedBy: u.lastName + " " + u.firstName})-[:BELONGS_TO_FACILITY]->(f)
 		CREATE (parent)-[:HAS_SUBSYSTEM]->(s)
 		` + helpers.MarkTreeNodeCypher("parent", "u", outsideCypher("outside")) + `
@@ -228,8 +248,8 @@ func placementAttachQuery(itemUID string, fromUID *string, toUID, operation, ope
 	if fields != nil {
 		query += applyPlanCypher(params, "itm", "item", fields, "itm, u")
 	}
-	query += `RETURN itm.uid AS uid`
-	return helpers.DatabaseQuery{Query: query, ReturnAlias: "uid", Parameters: params}
+	query += `RETURN count(*) AS n`
+	return helpers.DatabaseQuery{Query: query, ReturnAlias: "n", Parameters: params}
 }
 
 // placementReleaseSpareQuery removes (spare)-[:IS_SPARE_FOR]->(covered) and recalculates the
@@ -274,7 +294,9 @@ func placementDeleteQuery(systemUID, userUID, operationID string, outside bool) 
 		CALL apoc.util.validate(exists((s)-[:HAS_SUBSYSTEM]->(:System{deleted: false})), '%s', [])
 		SET s.deleted = true, s.lastUpdateTime = datetime(), s.lastUpdatedBy = u.lastName + " " + u.firstName
 		CREATE (s)-[:WAS_UPDATED_BY{at: datetime(), action: "DELETE",
-			outsideResponsibility: `+outsideCypher("outside")+`, operationId: $operationId}]->(u)`, placementHasChildrenMarker),
-		Parameters: map[string]interface{}{"uid": systemUID, "userUID": userUID, "operationId": operationID, "outside": outside},
+			outsideResponsibility: `+outsideCypher("outside")+`, operationId: $operationId}]->(u)
+		RETURN count(*) AS n`, placementHasChildrenMarker),
+		ReturnAlias: "n",
+		Parameters:  map[string]interface{}{"uid": systemUID, "userUID": userUID, "operationId": operationID, "outside": outside},
 	}
 }

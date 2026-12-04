@@ -36,6 +36,15 @@ const (
 	containerSubsystemLevel = "SUBSYSTEMS_AND_PARTS"
 )
 
+// containerChildLevel is the level of a per-item subsystem: SUBSYSTEMS_AND_PARTS in Stock,
+// TRASH in Trash. The container's own level must allow it as a child level.
+func containerChildLevel(purpose string) string {
+	if purpose == models.ContainerTrash {
+		return "TRASH"
+	}
+	return containerSubsystemLevel
+}
+
 // placementItemState is an item as read for planning.
 type placementItemState struct {
 	UID             string              `json:"uid"`
@@ -52,17 +61,19 @@ type placementItemState struct {
 
 // placementSystemState is a system as read for planning.
 type placementSystemState struct {
-	UID             string              `json:"uid"`
-	Name            string              `json:"name"`
-	SystemCode      *string             `json:"systemCode"`
-	SystemLevel     *string             `json:"systemLevel"`
-	Deleted         bool                `json:"deleted"`
-	InFacility      bool                `json:"inFacility"`
-	LastUpdateTime  *time.Time          `json:"lastUpdateTime"`
-	ItemUIDs        []string            `json:"itemUids"`
-	Container       *string             `json:"container"`
-	ParentContainer *string             `json:"parentContainer"`
-	HasLiveChildren bool                `json:"hasLiveChildren"`
+	UID             string     `json:"uid"`
+	Name            string     `json:"name"`
+	SystemCode      *string    `json:"systemCode"`
+	SystemLevel     *string    `json:"systemLevel"`
+	Deleted         bool       `json:"deleted"`
+	InFacility      bool       `json:"inFacility"`
+	LastUpdateTime  *time.Time `json:"lastUpdateTime"`
+	ItemUIDs        []string   `json:"itemUids"`
+	Container       *string    `json:"container"`
+	ParentContainer *string    `json:"parentContainer"`
+	HasLiveChildren bool       `json:"hasLiveChildren"`
+	// ContainerHolder marks a per-item container subsystem created by the placement API.
+	ContainerHolder bool                `json:"containerHolder"`
 	SpareFor        []models.SystemRef  `json:"spareFor"`
 	Responsible     *models.CodebookRef `json:"responsible"`
 	Location        *models.CodebookRef `json:"location"`
@@ -273,6 +284,9 @@ func validatePlacementShape(req *models.PlacementRequest) error {
 		}
 	}
 	if x := req.Displaced; x != nil {
+		if d.SystemUID == nil {
+			return validationErr("displaced only applies to an existing destination system")
+		}
 		switch x.To {
 		case models.DisplacedSwap, models.DisplacedStock, models.DisplacedTrash:
 		case models.DisplacedSystem:
@@ -400,9 +414,13 @@ func (p *placementPlanner) containerSubsystem(item *placementItemState, purpose 
 		}
 		return nil, err
 	}
+	level := containerChildLevel(purpose)
+	if !isAllowedChildLevel(container.SystemLevel, level) {
+		return nil, fmt.Errorf("%w: the %s container level does not allow %s subsystems", ErrContainerNotConfigured, purpose, level)
+	}
 	purposeCopy := purpose
 	created := &plannedSystem{
-		uid: p.newUID(), name: containerSubsystemName(item), level: containerSubsystemLevel, parent: container,
+		uid: p.newUID(), name: containerSubsystemName(item), level: level, parent: container,
 		container: &purposeCopy, responsible: container.Responsible, location: container.Location, zone: container.Zone,
 		forItem: item.UID,
 	}
@@ -535,6 +553,9 @@ func (p *placementPlanner) displaced(occupant string, source, dest *placementSys
 		if source == nil {
 			return false, validationErr("SWAP needs a source system")
 		}
+		if source.Container != nil {
+			return false, errContainerHoldsItem(source)
+		}
 		target, intoSource = placementTarget{existing: source}, true
 	case models.DisplacedStock, models.DisplacedTrash:
 		created, err := p.containerSubsystem(item, req.To)
@@ -561,6 +582,9 @@ func (p *placementPlanner) displacedSystem(uid string, source, dest *placementSy
 		return placementTarget{}, false, validationErr("displaced.systemUid is the destination")
 	}
 	if source != nil && uid == source.UID {
+		if source.Container != nil {
+			return placementTarget{}, false, errContainerHoldsItem(source)
+		}
 		if err := checkToken(source, tok); err != nil {
 			return placementTarget{}, false, err
 		}
@@ -584,8 +608,25 @@ func (p *placementPlanner) displacedSystem(uid string, source, dest *placementSy
 	return placementTarget{existing: sys}, false, nil
 }
 
-// sourceAfterwards plans the optional delete of the emptied source; an emptied container
-// subsystem is always deleted.
+func errContainerHoldsItem(sys *placementSystemState) error {
+	return placementConflict(conflictContainer, "system %s is the %s container and cannot hold an item directly", sys.UID, *sys.Container)
+}
+
+// sourceHasChildren counts live children plus systems this plan creates under the source.
+func (p *placementPlanner) sourceHasChildren(source *placementSystemState) bool {
+	if source.HasLiveChildren {
+		return true
+	}
+	for _, c := range p.plan.created {
+		if c.parent.UID == source.UID {
+			return true
+		}
+	}
+	return false
+}
+
+// sourceAfterwards plans the optional delete of the emptied source; an emptied per-item
+// container subsystem created by the placement API (containerHolder) is always deleted.
 func (p *placementPlanner) sourceAfterwards(source *placementSystemState, req *models.PlacementSource, refilled bool) error {
 	if req.AfterMove == models.AfterMoveDelete {
 		if refilled {
@@ -594,13 +635,13 @@ func (p *placementPlanner) sourceAfterwards(source *placementSystemState, req *m
 		if source.Container != nil {
 			return placementConflict(conflictContainer, "system %s is the %s container", source.UID, *source.Container)
 		}
-		if source.HasLiveChildren {
+		if p.sourceHasChildren(source) {
 			return placementConflict(conflictHasChildren, "system %s has subsystems", source.UID)
 		}
 		p.plan.deletes = append(p.plan.deletes, plannedDelete{system: source, reason: models.PlacementDeleteAfterMove})
 		return nil
 	}
-	if !refilled && source.ParentContainer != nil && !source.HasLiveChildren {
+	if !refilled && source.ParentContainer != nil && source.ContainerHolder && !p.sourceHasChildren(source) {
 		p.plan.deletes = append(p.plan.deletes, plannedDelete{system: source, reason: models.PlacementDeleteContainerEmptied})
 	}
 	return nil

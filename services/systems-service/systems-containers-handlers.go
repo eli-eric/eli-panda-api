@@ -48,7 +48,7 @@ func (h *SystemsHandlers) GetFacilityDefaultSystems() echo.HandlerFunc {
 
 // SetFacilityDefaultSystems godoc
 // @Summary Set the facility's Stock/Trash containers
-// @Description Body {stock: {uid}|null, trash: {uid}|null}; absent key = unchanged, null = clear. A container must belong to the caller's facility, not be deleted, not hold an item directly, and stock != trash (400). Audited on the Facility.
+// @Description Body {stock: {uid}|null, trash: {uid}|null}; absent key = unchanged, null = clear. A container must belong to the caller's facility, not be deleted, not hold an item directly, and stock != trash (400). The container level must allow its per-item subsystems as children: Stock -> SUBSYSTEMS_AND_PARTS (KEY_SYSTEMS or SUBSYSTEMS_AND_PARTS), Trash -> TRASH (TECHNOLOGY_UNIT, KEY_SYSTEMS or SUBSYSTEMS_AND_PARTS); 400 otherwise. Audited on the Facility.
 // @Tags Systems
 // @Accept json
 // @Produce json

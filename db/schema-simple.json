@@ -1299,6 +1299,10 @@
     {
      "name": "isTreeNode",
      "type": "Boolean"
+    },
+    {
+     "name": "containerHolder",
+     "type": "Boolean"
     }
    ]
   },

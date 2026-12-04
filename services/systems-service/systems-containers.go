@@ -45,9 +45,10 @@ func GetFacilityDefaultSystemsQuery(facilityCode string) helpers.DatabaseQuery {
 
 type containerCandidate struct {
 	models.SystemRef
-	Deleted    bool `json:"deleted"`
-	InFacility bool `json:"inFacility"`
-	HoldsItem  bool `json:"holdsItem"`
+	Deleted     bool    `json:"deleted"`
+	InFacility  bool    `json:"inFacility"`
+	HoldsItem   bool    `json:"holdsItem"`
+	SystemLevel *string `json:"systemLevel"`
 }
 
 func containerCandidateQuery(uid, facilityCode string) helpers.DatabaseQuery {
@@ -55,6 +56,7 @@ func containerCandidateQuery(uid, facilityCode string) helpers.DatabaseQuery {
 		Query: `MATCH (s:System{uid: $uid})
 			RETURN {uid: s.uid, name: coalesce(s.name, ""), systemCode: s.systemCode,
 				deleted: coalesce(s.deleted, false),
+				systemLevel: s.systemLevel,
 				inFacility: exists((s)-[:BELONGS_TO_FACILITY]->(:Facility{code: $facilityCode})),
 				holdsItem: exists((s)-[:CONTAINS_ITEM]->(:Item))} AS result`,
 		ReturnAlias: "result",
@@ -119,7 +121,7 @@ func (svc *SystemsService) GetFacilityDefaultSystems(facilityCode string) (model
 	return result, err
 }
 
-func (svc *SystemsService) resolveContainerCandidate(uid, facilityCode string) (*models.SystemRef, error) {
+func (svc *SystemsService) resolveContainerCandidate(uid, purpose, facilityCode string) (*models.SystemRef, error) {
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
 	defer session.Close()
 	c, err := helpers.GetNeo4jSingleRecordAndMapToStruct[containerCandidate](session, containerCandidateQuery(uid, facilityCode))
@@ -131,6 +133,10 @@ func (svc *SystemsService) resolveContainerCandidate(uid, facilityCode string) (
 	}
 	if c.HoldsItem {
 		return nil, validationErr("system %s holds a physical item and cannot be a container", uid)
+	}
+	// every item in a container sits in its own subsystem of the purpose's child level
+	if level := containerChildLevel(purpose); !isAllowedChildLevel(c.SystemLevel, level) {
+		return nil, validationErr("a %s system cannot be the %s container: it does not allow %s subsystems", *c.SystemLevel, purpose, level)
 	}
 	ref := c.SystemRef
 	return &ref, nil
@@ -158,7 +164,7 @@ func (svc *SystemsService) SetFacilityDefaultSystems(facilityCode, userUID strin
 		}
 		var next *models.SystemRef
 		if patch.Value != nil {
-			if next, err = svc.resolveContainerCandidate(patch.Value.UID, facilityCode); err != nil {
+			if next, err = svc.resolveContainerCandidate(patch.Value.UID, purpose, facilityCode); err != nil {
 				return current, err
 			}
 		}

@@ -18,7 +18,7 @@ const containersFixture = `
 MATCH (f:Facility{code: 'B'})
 MATCH (root:System{uid: 's-root'})
 CREATE (fa:Facility{code: 'A', name: 'Other facility'})
-CREATE (stock:System{uid: 's-stock', name: 'Stock', systemCode: 'STK', systemLevel: 'TECHNOLOGY_UNIT', deleted: false, isTreeNode: true})-[:BELONGS_TO_FACILITY]->(f)
+CREATE (stock:System{uid: 's-stock', name: 'Stock', systemCode: 'STK', systemLevel: 'KEY_SYSTEMS', deleted: false, isTreeNode: true})-[:BELONGS_TO_FACILITY]->(f)
 CREATE (trash:System{uid: 's-trash', name: 'Trash', systemLevel: 'TECHNOLOGY_UNIT', deleted: false, isTreeNode: true})-[:BELONGS_TO_FACILITY]->(f)
 CREATE (root)-[:HAS_SUBSYSTEM]->(stock)
 CREATE (root)-[:HAS_SUBSYSTEM]->(trash)
@@ -157,4 +157,18 @@ func TestIntegration_DeleteConfiguredContainerConflicts(t *testing.T) {
 
 	// an unconfigured container candidate deletes normally
 	require.NoError(t, svc.DeleteSystemRecursive("s-stock", "u-editor"))
+}
+
+func TestIntegration_DefaultSystemsLevelRules(t *testing.T) {
+	svc, _ := containersService(t)
+	var ve *ValidationError
+	// a TECHNOLOGY_UNIT does not allow SUBSYSTEMS_AND_PARTS children -> no Stock
+	_, err := svc.SetFacilityDefaultSystems("B", "u-editor", &models.SetDefaultSystemsRequest{Stock: refUID("s-tu")})
+	assert.ErrorAs(t, err, &ve)
+	// a SYSTEM_DOMAIN does not allow TRASH children -> no Trash
+	_, err = svc.SetFacilityDefaultSystems("B", "u-editor", &models.SetDefaultSystemsRequest{Trash: refUID("s-root")})
+	assert.ErrorAs(t, err, &ve)
+	// TECHNOLOGY_UNIT allows TRASH, KEY_SYSTEMS allows SUBSYSTEMS_AND_PARTS
+	_, err = svc.SetFacilityDefaultSystems("B", "u-editor", &models.SetDefaultSystemsRequest{Stock: refUID("s-stock"), Trash: refUID("s-tu")})
+	require.NoError(t, err)
 }

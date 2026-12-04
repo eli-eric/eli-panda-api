@@ -196,7 +196,7 @@ func applyPlacementPlan(tx neo4j.Transaction, plan *placementPlan, facilityCode,
 		if m.from != nil {
 			from = &m.from.UID
 		}
-		if err := txRun(tx, placementAttachQuery(m.item.UID, from, m.to.uid(), m.operation, operationID, userUID, m.fields)); err != nil {
+		if err := txRunExpectRows(tx, placementAttachQuery(m.item.UID, from, m.to.uid(), m.operation, operationID, userUID, m.fields)); err != nil {
 			return err
 		}
 	}
@@ -214,7 +214,7 @@ func applyPlacementPlan(tx neo4j.Transaction, plan *placementPlan, facilityCode,
 		}
 	}
 	for _, d := range plan.deletes {
-		if err := txRun(tx, placementDeleteQuery(d.system.UID, userUID, operationID, plan.outsideByUID[d.system.UID])); err != nil {
+		if err := txRunExpectRows(tx, placementDeleteQuery(d.system.UID, userUID, operationID, plan.outsideByUID[d.system.UID])); err != nil {
 			return err
 		}
 	}

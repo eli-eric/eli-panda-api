@@ -26,7 +26,7 @@ func placementErrorResponse(c echo.Context, err error) error {
 
 // PlacePhysicalItem godoc
 // @Summary Place a physical item (move / replace / add)
-// @Description One command for every item placement. Body: source {systemUid, lastUpdateTime?, afterMove: KEEP|DELETE} (null only for an item without a holder); destination: exactly one of {systemUid, lastUpdateTime?} | {newSystem: {parentUid, name?, systemLevel?, location?}} (inherits responsible/location/zone from the parent like POST /v1/systems; default name = catalogue name, default level = first allowed under the parent) | {container: STOCK|TRASH} (creates "<catalogue name> · EUN <eun>" at SUBSYSTEMS_AND_PARTS under the facility container); item {itemUsage?, conditionStatus?}; displaced {expectedItemUid, to: SWAP|STOCK|TRASH|SYSTEM, systemUid?, lastUpdateTime?, item?} required iff the destination holds an item. An existing destination is never modified. An emptied container subsystem is soft-deleted; a source holding IS_SPARE_FOR loses all its spare links (audited both sides, coverage recalculated). Every touched system gets a WAS_UPDATED_BY entry with a physicalItem ChangeEntry (item + counterpart system) sharing operationId. dryRun=true returns the same plan without writing.
+// @Description One command for every item placement. Body: source {systemUid, lastUpdateTime?, afterMove: KEEP|DELETE} (null only for an item without a holder); destination: exactly one of {systemUid, lastUpdateTime?} | {newSystem: {parentUid, name?, systemLevel?, location?}} (inherits responsible/location/zone from the parent like POST /v1/systems; default name = catalogue name, default level = first allowed under the parent) | {container: STOCK|TRASH} (creates "<catalogue name> · EUN <eun>" under the facility container: SUBSYSTEMS_AND_PARTS in Stock, TRASH in Trash; marked containerHolder=true); item {itemUsage?, conditionStatus?}; displaced {expectedItemUid, to: SWAP|STOCK|TRASH|SYSTEM, systemUid?, lastUpdateTime?, item?} required iff the destination holds an item. An existing destination is never modified. displaced is only allowed with an existing destination system. An emptied per-item container subsystem (containerHolder) is soft-deleted; a source holding IS_SPARE_FOR loses all its spare links (audited both sides, coverage recalculated). Every touched system gets a WAS_UPDATED_BY entry with a physicalItem ChangeEntry (item + counterpart system) sharing operationId. dryRun=true returns the same plan without writing.
 // @Tags Systems
 // @Accept json
 // @Produce json
@@ -38,7 +38,7 @@ func placementErrorResponse(c echo.Context, err error) error {
 // @Failure 400 "Validation error"
 // @Failure 404 "Item or system not found (or of another facility)"
 // @Failure 409 {object} models.ConflictResponse "STALE | ITEM_MOVED | DESTINATION_OCCUPIED | HAS_CHILDREN | CONTAINER"
-// @Failure 422 {object} models.ConflictResponse "CONTAINER_NOT_CONFIGURED"
+// @Failure 422 {object} models.ConflictResponse "CONTAINER_NOT_CONFIGURED (also when the container level does not allow its per-item subsystem level)"
 // @Failure 500 "Internal server error"
 // @Router /v1/physical-item/{uid}/placement [post]
 func (h *SystemsHandlers) PlacePhysicalItem() echo.HandlerFunc {

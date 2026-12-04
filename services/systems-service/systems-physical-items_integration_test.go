@@ -47,9 +47,9 @@ CREATE (busy:System{uid: 's-busy', name: 'Busy', deleted: false, isTreeNode: tru
 CREATE (busyChild:System{uid: 's-busy-child', name: 'Busy child', deleted: false})-[:BELONGS_TO_FACILITY]->(f)
 CREATE (tu)-[:HAS_SUBSYSTEM]->(busy)
 CREATE (busy)-[:HAS_SUBSYSTEM]->(busyChild)
-CREATE (st1:System{uid: 's-stock-1', name: 'Valve V · EUN EUN4', systemLevel: 'SUBSYSTEMS_AND_PARTS', deleted: false})-[:BELONGS_TO_FACILITY]->(f)
+CREATE (st1:System{uid: 's-stock-1', name: 'Valve V · EUN EUN4', systemLevel: 'SUBSYSTEMS_AND_PARTS', deleted: false, containerHolder: true})-[:BELONGS_TO_FACILITY]->(f)
 CREATE (stock)-[:HAS_SUBSYSTEM]->(st1)
-CREATE (tr1:System{uid: 's-trash-1', name: 'Pump X · EUN EUN5', systemLevel: 'SUBSYSTEMS_AND_PARTS', deleted: false})-[:BELONGS_TO_FACILITY]->(f)
+CREATE (tr1:System{uid: 's-trash-1', name: 'Pump X · EUN EUN5', systemLevel: 'TRASH', deleted: false, containerHolder: true})-[:BELONGS_TO_FACILITY]->(f)
 CREATE (trash)-[:HAS_SUBSYSTEM]->(tr1)
 CREATE (i2:Item{uid: 'i-2', name: 'Pump X #2', eun: 'EUN2', serialNumber: 'SN2'})-[:IS_BASED_ON]->(ci1)
 CREATE (i2)-[:HAS_ITEM_USAGE]->(usage2)
@@ -150,4 +150,20 @@ func TestIntegration_SearchPhysicalItemsPagination(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, int64(5), res.TotalCount)
 	assert.Equal(t, []string{"i-4", "i-5"}, searchUIDs(res.Data))
+}
+
+func TestIntegration_SearchPhysicalItemsUnplacedAndCombinedFilters(t *testing.T) {
+	svc, driver := placementService(t)
+	seed(t, driver, `MATCH (o:Order{uid: 'o-2'}) CREATE (o)-[:HAS_ORDER_LINE{isDelivered: true}]->(:Item{uid: 'i-7', eun: 'EUN7'})`)
+	res, err := svc.SearchPhysicalItems("B", models.PhysicalItemSearch{Search: "eun7"}, page(1, 50))
+	require.NoError(t, err)
+	require.Equal(t, []string{"i-7"}, searchUIDs(res.Data), "legacy unplaced item found through its order")
+	assert.Nil(t, res.Data[0].Holder)
+	assert.Nil(t, res.Data[0].InContainer)
+
+	spare, stock := "s-ks", "STOCK"
+	res, err = svc.SearchPhysicalItems("B", models.PhysicalItemSearch{SpareFor: &spare, Container: &stock}, page(1, 50))
+	require.NoError(t, err)
+	assert.Empty(t, res.Data, "spare holder is not in Stock")
+	assert.Equal(t, int64(0), res.TotalCount)
 }

@@ -339,6 +339,8 @@ func TestIntegration_PlacementMoveToTrashWithCondition(t *testing.T) {
 	}, false)
 	require.NoError(t, err)
 	assert.Equal(t, "Pump X · EUN EUN6", plan.CreatedSystems[0].System.Name)
+	assert.Equal(t, "TRASH", plan.CreatedSystems[0].SystemLevel, "a Trash per-item subsystem is TRASH level")
+	assert.Equal(t, true, systemProps(t, driver, *plan.CreatedSystems[0].System.UID)["containerHolder"], "marked as placement-created")
 	assert.Equal(t, "s-trash", systemProps(t, driver, *plan.CreatedSystems[0].System.UID)["parent"])
 	cond := query(t, driver, `MATCH (i:Item{uid: 'i-6'})-[:HAS_CONDITION_STATUS]->(c) RETURN c.uid AS c, i.deleted AS deleted`, nil)
 	assert.Equal(t, "ic-2", cond[0]["c"])
@@ -677,4 +679,71 @@ func TestIntegration_PlacementConcurrentRaceForOneSlot(t *testing.T) {
 	assert.Equal(t, 1, ok, "exactly one placement wins the slot")
 	rows := query(t, driver, `MATCH (:System{uid: 's-ks2'})-[:CONTAINS_ITEM]->(i) RETURN count(i) AS c`, nil)
 	assert.Equal(t, int64(1), rows[0]["c"])
+}
+
+// --- review fixes -------------------------------------------------------------------------
+
+func TestIntegration_PlacementMisconfiguredContainerLevel(t *testing.T) {
+	svc, driver := placementService(t)
+	seed(t, driver, `MATCH (s:System{uid: 's-stock'}) SET s.systemLevel = 'TECHNOLOGY_UNIT'`)
+	_, err := svc.PlacePhysicalItem("i-1", "B", "u-editor", &models.PlacementRequest{
+		Source: sourceOf("s-ks", legacy), Destination: toContainer(models.ContainerStock),
+	}, true)
+	assert.ErrorIs(t, err, ErrContainerNotConfigured)
+}
+
+func TestIntegration_PlacementNewSystemUnderDeletedSourceHasChildren(t *testing.T) {
+	svc, driver := placementService(t)
+	src := sourceOf("s-holder3", legacy)
+	src.AfterMove = models.AfterMoveDelete
+	req := &models.PlacementRequest{
+		Source:      src,
+		Destination: models.PlacementDestination{NewSystem: &models.PlacementNewSystem{ParentUID: "s-holder3"}},
+	}
+	for _, dry := range []bool{true, false} {
+		_, err := svc.PlacePhysicalItem("i-3", "B", "u-editor", req, dry)
+		assert.Equal(t, "HAS_CHILDREN", conflictCode(err), "dryRun=%v", dry)
+	}
+	assert.Equal(t, []interface{}{"s-holder3"}, holderOf(t, driver, "i-3"))
+
+	// an emptied container subsystem that receives the new system is not auto-deleted
+	for _, dry := range []bool{true, false} {
+		plan, err := svc.PlacePhysicalItem("i-4", "B", "u-editor", &models.PlacementRequest{
+			Source:      sourceOf("s-stock-1", models.PatchToken{}),
+			Destination: models.PlacementDestination{NewSystem: &models.PlacementNewSystem{ParentUID: "s-stock-1"}},
+		}, dry)
+		require.NoError(t, err, "dryRun=%v", dry)
+		assert.Empty(t, plan.DeletedSystems, "dryRun=%v", dry)
+	}
+	assert.Equal(t, false, systemProps(t, driver, "s-stock-1")["deleted"])
+}
+
+func TestIntegration_PlacementContainerHoldingItemDirectly(t *testing.T) {
+	svc, driver := placementService(t)
+	seed(t, driver, `MATCH (c:System{uid: 's-trash'}) CREATE (c)-[:CONTAINS_ITEM]->(:Item{uid: 'i-8', eun: 'EUN8'})`)
+	trash := "s-trash"
+	for name, d := range map[string]*models.PlacementDisplaced{
+		"swap":   {ExpectedItemUID: "i-1", To: models.DisplacedSwap},
+		"system": {ExpectedItemUID: "i-1", To: models.DisplacedSystem, SystemUID: &trash},
+	} {
+		_, err := svc.PlacePhysicalItem("i-8", "B", "u-editor", &models.PlacementRequest{
+			Source: sourceOf("s-trash", models.PatchToken{}), Destination: toSystem("s-ks", models.PatchToken{}), Displaced: d,
+		}, false)
+		assert.Equal(t, "CONTAINER", conflictCode(err), name)
+	}
+	assert.Equal(t, []interface{}{"s-ks"}, holderOf(t, driver, "i-1"))
+}
+
+func TestIntegration_PlacementLegacyContainerChildIsNotAutoDeleted(t *testing.T) {
+	svc, driver := placementService(t)
+	seed(t, driver, `MATCH (f:Facility{code: 'B'}), (c:System{uid: 's-stock'})
+		CREATE (l:System{uid: 's-stock-legacy', name: 'Legacy shelf', deleted: false})-[:BELONGS_TO_FACILITY]->(f)
+		CREATE (c)-[:HAS_SUBSYSTEM]->(l)
+		CREATE (l)-[:CONTAINS_ITEM]->(:Item{uid: 'i-10', eun: 'EUN10'})`)
+	plan, err := svc.PlacePhysicalItem("i-10", "B", "u-editor", &models.PlacementRequest{
+		Source: sourceOf("s-stock-legacy", models.PatchToken{}), Destination: toSystem("s-ks2", models.PatchToken{}),
+	}, false)
+	require.NoError(t, err)
+	assert.Empty(t, plan.DeletedSystems)
+	assert.Equal(t, false, systemProps(t, driver, "s-stock-legacy")["deleted"])
 }

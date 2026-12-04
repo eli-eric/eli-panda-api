@@ -176,9 +176,15 @@ func TestPlacementPlanEmptiedContainerSubsystemIsDeleted(t *testing.T) {
 	r := newFakeReader()
 	stock := models.ContainerStock
 	r.systems["s-a"].ParentContainer = &stock
-	p, err := plan(t, r, "i-a", &models.PlacementRequest{
+	req := &models.PlacementRequest{
 		Source: &models.PlacementSource{SystemUID: "s-a", AfterMove: models.AfterMoveKeep}, Destination: models.PlacementDestination{SystemUID: &e},
-	})
+	}
+	p, err := plan(t, r, "i-a", req)
+	require.NoError(t, err)
+	assert.Empty(t, p.deletes, "a legacy container child (no containerHolder marker) is kept")
+
+	r.systems["s-a"].ContainerHolder = true
+	p, err = plan(t, r, "i-a", req)
 	require.NoError(t, err)
 	require.Len(t, p.deletes, 1)
 	assert.Equal(t, models.PlacementDeleteContainerEmptied, p.deletes[0].reason)
@@ -309,4 +315,22 @@ func TestPlacePhysicalItemHandler_ErrorMapping(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestPlacementShapeDisplacedNeedsExistingDestination(t *testing.T) {
+	stock := models.ContainerStock
+	for _, d := range []models.PlacementDestination{
+		{Container: &stock},
+		{NewSystem: &models.PlacementNewSystem{ParentUID: "p"}},
+	} {
+		err := validatePlacementShape(&models.PlacementRequest{
+			Destination: d, Displaced: &models.PlacementDisplaced{ExpectedItemUID: "i", To: models.DisplacedStock},
+		})
+		isValidation(t, err)
+	}
+}
+
+func TestPlacementWriteQueriesReturnRowCount(t *testing.T) {
+	assert.Contains(t, placementAttachQuery("i", nil, "s", "MOVE", "op", "u", nil).Query, "count(*)")
+	assert.Contains(t, placementDeleteQuery("s", "u", "op", false).Query, "count(*)")
 }
