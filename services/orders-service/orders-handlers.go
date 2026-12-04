@@ -150,7 +150,7 @@ func (h *OrdersHandlers) GetOrderWithOrderLinesByUid() echo.HandlerFunc {
 // @Param order body models.OrderDetail true "Order object that needs to be inserted"
 // @Success 200 {object} models.OrderDetail
 // @Failure 401 "Unauthorized"
-// @Failure 409 {object} models.ConflictResponse "DESTINATION_OCCUPIED or CONTAINER: a new order line targets a system that already holds an item or is a stock/trash container"
+// @Failure 409 {object} models.OrderLineConflictResponse "DESTINATION_OCCUPIED or CONTAINER: a new order line targets a system that already holds an item or is a stock/trash container"
 // @Failure 500 "Internal Server Error"
 // @Router /v1/order [post]
 func (h *OrdersHandlers) InsertNewOrder() echo.HandlerFunc {
@@ -201,7 +201,7 @@ func (h *OrdersHandlers) InsertNewOrder() echo.HandlerFunc {
 // @Param order body models.OrderDetail true "Order object that needs to be updated"
 // @Success 200 {object} models.OrderDetail
 // @Failure 401 "Unauthorized"
-// @Failure 409 {object} models.ConflictResponse "DESTINATION_OCCUPIED or CONTAINER: a new order line targets a system that already holds an item or is a stock/trash container"
+// @Failure 409 {object} models.OrderLineConflictResponse "DESTINATION_OCCUPIED or CONTAINER: a new order line targets a system that already holds an item or is a stock/trash container"
 // @Failure 500 "Internal Server Error"
 // @Router /v1/order [put]
 func (h *OrdersHandlers) UpdateOrder() echo.HandlerFunc {
@@ -584,10 +584,10 @@ func (h *OrdersHandlers) GetMinAndMaxOrderLinePrice() echo.HandlerFunc {
 }
 
 // orderLineConflict maps an order-line placement conflict to its 409 body.
-func orderLineConflict(err error) (models.ConflictResponse, bool) {
+func orderLineConflict(err error) (models.OrderLineConflictResponse, bool) {
 	var conflict *OrderLinePlacementConflict
 	if errors.As(err, &conflict) {
-		return models.ConflictResponse{Code: conflict.Code, Message: conflict.Msg}, true
+		return models.OrderLineConflictResponse{Code: conflict.Code, Message: conflict.Msg}, true
 	}
-	return models.ConflictResponse{}, false
+	return models.OrderLineConflictResponse{}, false
 }

@@ -30,7 +30,7 @@ func TestOrderLineQueriesGuardDirectPlacement(t *testing.T) {
 
 	conflict, ok := orderLineConflict(&OrderLinePlacementConflict{Code: "CONTAINER", Msg: "m"})
 	assert.True(t, ok)
-	assert.Equal(t, models.ConflictResponse{Code: "CONTAINER", Message: "m"}, conflict)
+	assert.Equal(t, models.OrderLineConflictResponse{Code: "CONTAINER", Message: "m"}, conflict)
 	_, ok = orderLineConflict(errors.New("x"))
 	assert.False(t, ok)
 }

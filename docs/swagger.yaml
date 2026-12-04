@@ -1,5 +1,26 @@
 basePath: /
 definitions:
+  helpers.ChangeEntity:
+    properties:
+      name:
+        type: string
+      type:
+        description: e.g. "category", "group", "property", "physicalProperty", "item"
+        type: string
+      uid:
+        type: string
+    type: object
+  helpers.ChangeEntry:
+    properties:
+      entity:
+        $ref: '#/definitions/helpers.ChangeEntity'
+      field:
+        type: string
+      newValue: {}
+      oldValue: {}
+      type:
+        type: string
+    type: object
   helpers.ConflictErrorResponse:
     properties:
       errorMessage:
@@ -41,6 +62,15 @@ definitions:
       data:
         items:
           $ref: '#/definitions/models.OrderListItem'
+        type: array
+      totalCount:
+        type: integer
+    type: object
+  helpers.PaginationResult-models_PhysicalItemSearchRow:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/models.PhysicalItemSearchRow'
         type: array
       totalCount:
         type: integer
@@ -504,6 +534,13 @@ definitions:
       location_uid:
         type: string
     type: object
+  models.FacilityDefaultSystems:
+    properties:
+      stock:
+        $ref: '#/definitions/models.SystemRef'
+      trash:
+        $ref: '#/definitions/models.SystemRef'
+    type: object
   models.FileLink:
     properties:
       name:
@@ -727,6 +764,13 @@ definitions:
       uid:
         type: string
     type: object
+  models.OrderLineConflictResponse:
+    properties:
+      code:
+        type: string
+      message:
+        type: string
+    type: object
   models.OrderLineDelivery:
     properties:
       eun:
@@ -804,6 +848,15 @@ definitions:
       hasOverriddenProperties:
         type: boolean
     type: object
+  models.PhysicalItemCatalogueRef:
+    properties:
+      catalogueNumber:
+        type: string
+      name:
+        type: string
+      uid:
+        type: string
+    type: object
   models.PhysicalItemDetail:
     properties:
       property:
@@ -838,6 +891,19 @@ definitions:
         type: string
       usage:
         $ref: '#/definitions/models.CodebookInfo'
+    type: object
+  models.PhysicalItemHolder:
+    properties:
+      name:
+        type: string
+      parentPath:
+        items:
+          $ref: '#/definitions/models.SystemSimpleResponse'
+        type: array
+      systemCode:
+        type: string
+      uid:
+        type: string
     type: object
   models.PhysicalItemMovement:
     properties:
@@ -878,6 +944,34 @@ definitions:
           $ref: '#/definitions/models.PhysicalItemServiceRef'
         type: array
     type: object
+  models.PhysicalItemSearchRow:
+    properties:
+      catalogueItem:
+        $ref: '#/definitions/models.PhysicalItemCatalogueRef'
+      conditionStatus:
+        $ref: '#/definitions/models.CodebookRef'
+      eun:
+        type: string
+      holder:
+        allOf:
+        - $ref: '#/definitions/models.PhysicalItemHolder'
+        description: Holder is the live system holding the item (null for a legacy
+          unplaced item).
+      inContainer:
+        description: InContainer is STOCK | TRASH when the holder is (in) a facility
+          container.
+        type: string
+      isDelivered:
+        type: boolean
+      itemUsage:
+        $ref: '#/definitions/models.CodebookRef'
+      name:
+        type: string
+      serialNumber:
+        type: string
+      uid:
+        type: string
+    type: object
   models.PhysicalItemServiceRef:
     properties:
       created:
@@ -888,6 +982,129 @@ definitions:
         type: string
       order:
         $ref: '#/definitions/models.PhysicalItemOrder'
+      uid:
+        type: string
+    type: object
+  models.PlacementCreatedSystem:
+    properties:
+      forItemUid:
+        type: string
+      location:
+        $ref: '#/definitions/models.CodebookRef'
+      parent:
+        $ref: '#/definitions/models.PlacementSystemRef'
+      responsible:
+        $ref: '#/definitions/models.CodebookRef'
+      system:
+        $ref: '#/definitions/models.PlacementSystemRef'
+      systemLevel:
+        type: string
+      zone:
+        $ref: '#/definitions/models.CodebookRef'
+    type: object
+  models.PlacementDeletedSystem:
+    properties:
+      reason:
+        type: string
+      system:
+        $ref: '#/definitions/models.PlacementSystemRef'
+    type: object
+  models.PlacementItemChange:
+    properties:
+      changes:
+        items:
+          $ref: '#/definitions/helpers.ChangeEntry'
+        type: array
+      item:
+        $ref: '#/definitions/models.PlacementItemRef'
+    type: object
+  models.PlacementItemRef:
+    properties:
+      catalogueName:
+        type: string
+      eun:
+        type: string
+      uid:
+        type: string
+    type: object
+  models.PlacementMove:
+    properties:
+      from:
+        $ref: '#/definitions/models.PlacementSystemRef'
+      item:
+        $ref: '#/definitions/models.PlacementItemRef'
+      operation:
+        type: string
+      to:
+        $ref: '#/definitions/models.PlacementSystemRef'
+    type: object
+  models.PlacementPlan:
+    properties:
+      createdSystems:
+        items:
+          $ref: '#/definitions/models.PlacementCreatedSystem'
+        type: array
+      deletedSystems:
+        items:
+          $ref: '#/definitions/models.PlacementDeletedSystem'
+        type: array
+      dryRun:
+        type: boolean
+      itemChanges:
+        items:
+          $ref: '#/definitions/models.PlacementItemChange'
+        type: array
+      moves:
+        items:
+          $ref: '#/definitions/models.PlacementMove'
+        type: array
+      operationId:
+        type: string
+      outsideResponsibility:
+        items:
+          $ref: '#/definitions/models.PlacementSystemRef'
+        type: array
+      releasedSpareLinks:
+        items:
+          $ref: '#/definitions/models.PlacementSpareLink'
+        type: array
+      touchedSystems:
+        items:
+          $ref: '#/definitions/models.PlacementTouchedSystem'
+        type: array
+    type: object
+  models.PlacementSpareLink:
+    properties:
+      coveredSystem:
+        $ref: '#/definitions/models.PlacementSystemRef'
+      spareSystem:
+        $ref: '#/definitions/models.PlacementSystemRef'
+    type: object
+  models.PlacementSystemRef:
+    properties:
+      container:
+        type: string
+      isNew:
+        type: boolean
+      name:
+        type: string
+      systemCode:
+        type: string
+      uid:
+        type: string
+    type: object
+  models.PlacementTouchedSystem:
+    properties:
+      container:
+        type: string
+      isNew:
+        type: boolean
+      name:
+        type: string
+      outsideResponsibility:
+        type: boolean
+      systemCode:
+        type: string
       uid:
         type: string
     type: object
@@ -1439,6 +1656,10 @@ definitions:
         type: string
       importance:
         $ref: '#/definitions/models.CodebookRef'
+      isContainer:
+        description: IsContainer is the facility container purpose (STOCK | TRASH)
+          or null.
+        type: string
       isTreeNode:
         type: boolean
       lastUpdateTime:
@@ -1670,6 +1891,10 @@ definitions:
         type: array
       hasLeafChildren:
         type: boolean
+      isContainer:
+        description: IsContainer is the facility container purpose (STOCK | TRASH)
+          or null.
+        type: string
       name:
         type: string
       systemCode:
@@ -1692,6 +1917,10 @@ definitions:
       detail:
         $ref: '#/definitions/models.SystemHistoryDetail'
       historyType:
+        type: string
+      operationId:
+        description: OperationID groups the entries of one placement command across
+          systems (null otherwise).
         type: string
       outsideResponsibility:
         description: OutsideResponsibility marks a change made by a user not responsible
@@ -1727,6 +1956,15 @@ definitions:
       systemName:
         type: string
       systemUid:
+        type: string
+    type: object
+  models.SystemRef:
+    properties:
+      name:
+        type: string
+      systemCode:
+        type: string
+      uid:
         type: string
     type: object
   models.SystemRelationship:
@@ -3628,6 +3866,53 @@ paths:
       summary: Run employees sync from HR (OKBase) manually
       tags:
       - Cron
+  /v1/facility/default-systems:
+    get:
+      description: The systems configured as the caller facility's Stock and Trash
+        containers (null = not configured).
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.FacilityDefaultSystems'
+        "500":
+          description: Internal server error
+      security:
+      - BearerAuth: []
+      summary: Get the facility's Stock/Trash containers
+      tags:
+      - Systems
+    put:
+      consumes:
+      - application/json
+      description: 'Body {stock: {uid}|null, trash: {uid}|null}; absent key = unchanged,
+        null = clear. A container must belong to the caller''s facility, not be deleted,
+        not hold an item directly, and stock != trash (400). Audited on the Facility.'
+      parameters:
+      - description: '{stock, trash}'
+        in: body
+        name: body
+        required: true
+        schema:
+          type: object
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.FacilityDefaultSystems'
+        "400":
+          description: Bad request
+        "500":
+          description: Internal server error
+      security:
+      - BearerAuth: []
+      summary: Set the facility's Stock/Trash containers
+      tags:
+      - Systems
   /v1/files/link/{parentUid}:
     post:
       consumes:
@@ -4003,6 +4288,11 @@ paths:
             $ref: '#/definitions/models.OrderDetail'
         "401":
           description: Unauthorized
+        "409":
+          description: 'DESTINATION_OCCUPIED or CONTAINER: a new order line targets
+            a system that already holds an item or is a stock/trash container'
+          schema:
+            $ref: '#/definitions/models.OrderLineConflictResponse'
         "500":
           description: Internal Server Error
       security:
@@ -4030,6 +4320,11 @@ paths:
             $ref: '#/definitions/models.OrderDetail'
         "401":
           description: Unauthorized
+        "409":
+          description: 'DESTINATION_OCCUPIED or CONTAINER: a new order line targets
+            a system that already holds an item or is a stock/trash container'
+          schema:
+            $ref: '#/definitions/models.OrderLineConflictResponse'
         "500":
           description: Internal Server Error
       security:
@@ -4434,6 +4729,68 @@ paths:
       summary: Get orders of a physical item
       tags:
       - Systems
+  /v1/physical-item/{uid}/placement:
+    post:
+      consumes:
+      - application/json
+      description: 'One command for every item placement. Body: source {systemUid,
+        lastUpdateTime?, afterMove: KEEP|DELETE} (null only for an item without a
+        holder); destination: exactly one of {systemUid, lastUpdateTime?} | {newSystem:
+        {parentUid, name?, systemLevel?, location?}} (inherits responsible/location/zone
+        from the parent like POST /v1/systems; default name = catalogue name, default
+        level = first allowed under the parent) | {container: STOCK|TRASH} (creates
+        "<catalogue name> · EUN <eun>" at SUBSYSTEMS_AND_PARTS under the facility
+        container); item {itemUsage?, conditionStatus?}; displaced {expectedItemUid,
+        to: SWAP|STOCK|TRASH|SYSTEM, systemUid?, lastUpdateTime?, item?} required
+        iff the destination holds an item. An existing destination is never modified.
+        An emptied container subsystem is soft-deleted; a source holding IS_SPARE_FOR
+        loses all its spare links (audited both sides, coverage recalculated). Every
+        touched system gets a WAS_UPDATED_BY entry with a physicalItem ChangeEntry
+        (item + counterpart system) sharing operationId. dryRun=true returns the same
+        plan without writing.'
+      parameters:
+      - description: Physical item UID
+        in: path
+        name: uid
+        required: true
+        type: string
+      - description: Plan only, no writes
+        in: query
+        name: dryRun
+        type: boolean
+      - description: Placement command
+        in: body
+        name: body
+        required: true
+        schema:
+          type: object
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.PlacementPlan'
+        "400":
+          description: Validation error
+        "404":
+          description: Item or system not found (or of another facility)
+        "409":
+          description: STALE | ITEM_MOVED | DESTINATION_OCCUPIED | HAS_CHILDREN |
+            CONTAINER
+          schema:
+            $ref: '#/definitions/models.ConflictResponse'
+        "422":
+          description: CONTAINER_NOT_CONFIGURED
+          schema:
+            $ref: '#/definitions/models.ConflictResponse'
+        "500":
+          description: Internal server error
+      security:
+      - BearerAuth: []
+      summary: Place a physical item (move / replace / add)
+      tags:
+      - Systems
   /v1/physical-item/{uid}/properties:
     get:
       description: Returns physical item properties by physical item UID.
@@ -4537,6 +4894,55 @@ paths:
       security:
       - BearerAuth: []
       summary: Replace physical item
+      tags:
+      - Systems
+  /v1/physical-items:
+    get:
+      description: Facility-scoped item picker search, sorted by EUN. Items whose
+        order line is not delivered are hidden unless includeUndelivered=true.
+      parameters:
+      - description: EUN, serial number, catalogue number, catalogue or item name
+          (case-insensitive contains)
+        in: query
+        name: search
+        type: string
+      - description: Only items whose holder IS_SPARE_FOR this system uid
+        in: query
+        name: spareFor
+        type: string
+      - description: Only items in the facility container
+        enum:
+        - STOCK
+        - TRASH
+        in: query
+        name: container
+        type: string
+      - description: Include undelivered order-line items (default false)
+        in: query
+        name: includeUndelivered
+        type: boolean
+      - description: Page (default 1)
+        in: query
+        name: page
+        type: integer
+      - description: Page size (default 50, max 500)
+        in: query
+        name: pageSize
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/helpers.PaginationResult-models_PhysicalItemSearchRow'
+        "400":
+          description: Bad request
+        "500":
+          description: Internal server error
+      security:
+      - BearerAuth: []
+      summary: Search physical items
       tags:
       - Systems
   /v1/physical-items/euns:
@@ -5126,7 +5532,8 @@ paths:
         "204":
           description: No content
         "409":
-          description: Conflict
+          description: 'Physical items attached, or ConflictResponse{code: CONTAINER}
+            when the system (or a descendant) is a configured stock/trash container'
           schema:
             items:
               $ref: '#/definitions/models.SystemPhysicalItemInfo'

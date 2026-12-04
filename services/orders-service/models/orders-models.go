@@ -107,8 +107,8 @@ type OrderLineMinMax struct {
 	Max int `json:"max"`
 }
 
-// ConflictResponse is the 409 body of order-line placement conflicts.
-type ConflictResponse struct {
+// OrderLineConflictResponse is the 409 body of order-line placement conflicts.
+type OrderLineConflictResponse struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
 }
