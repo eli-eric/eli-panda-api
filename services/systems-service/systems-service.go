@@ -44,6 +44,9 @@ type ISystemsService interface {
 	CreateNewSystem(system *models.System, facilityCode string, userUID string) (uid string, err error)
 	CreateNewSystemFromJira(facilityCode string, userUID string, userRoles []string, request *models.JiraSystemImportRequest) (result string, err error)
 	DeleteSystemRecursive(uid, userUid string) (err error)
+	EnsureNotContainerSubtree(uid string) error
+	GetFacilityDefaultSystems(facilityCode string) (models.FacilityDefaultSystems, error)
+	SetFacilityDefaultSystems(facilityCode, userUID string, req *models.SetDefaultSystemsRequest) (models.FacilityDefaultSystems, error)
 	GetSystemsAutocompleteCodebook(searchText string, limit int, facilityCode string, filter *[]helpers.Filter) (result []codebookModels.Codebook, err error)
 	GetSystemsWithSearchAndPagination(search string, facilityCode string, pagination *helpers.Pagination, sorting *[]helpers.Sorting, filering *[]helpers.ColumnFilter) (result helpers.PaginationResult[models.System], err error)
 	GetSystemsHierarchy(facilityCode string) (result []models.SystemHierarchyNode, err error)
@@ -306,6 +309,10 @@ func (svc *SystemsService) CreateNewSystemFromJira(facilityCode string, userUID 
 
 func (svc *SystemsService) DeleteSystemRecursive(uid, userUid string) (err error) {
 
+	if err := svc.EnsureNotContainerSubtree(uid); err != nil {
+		return err
+	}
+
 	outside, err := svc.isOutsideResponsibility(uid, userUid)
 	if err != nil {
 		return err
@@ -431,6 +438,13 @@ func (svc *SystemsService) GetSystemsHierarchy(facilityCode string) (result []mo
 			}
 		}
 
+		var isContainerPtr *string
+		if icVal, ok := rec.Get("isContainer"); ok {
+			if ic, ok := icVal.(string); ok && ic != "" {
+				isContainerPtr = &ic
+			}
+		}
+
 		existing := nodesByUID[uid]
 		if existing == nil {
 			existing = &models.SystemHierarchyNode{
@@ -438,6 +452,7 @@ func (svc *SystemsService) GetSystemsHierarchy(facilityCode string) (result []mo
 				Name:            name,
 				SystemCode:      systemCodePtr,
 				SystemLevel:     systemLevelPtr,
+				IsContainer:     isContainerPtr,
 				HasLeafChildren: false,
 				Children:        []models.SystemHierarchyNode{},
 			}
@@ -517,6 +532,7 @@ func (svc *SystemsService) GetSystemsHierarchy(facilityCode string) (result []mo
 			Name:            base.Name,
 			SystemCode:      base.SystemCode,
 			SystemLevel:     base.SystemLevel,
+			IsContainer:     base.IsContainer,
 			HasLeafChildren: base.HasLeafChildren,
 			Children:        []models.SystemHierarchyNode{},
 		}

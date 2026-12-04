@@ -39,12 +39,14 @@ type SystemTreeUid struct {
 // SystemHierarchyNode is a lightweight node used by the System Hierarchy Explorer.
 // It intentionally contains only navigation fields.
 type SystemHierarchyNode struct {
-	UID             string                `json:"uid"`
-	Name            string                `json:"name"`
-	SystemCode      *string               `json:"systemCode,omitempty"`
-	SystemLevel     *string               `json:"systemLevel,omitempty"`
-	HasLeafChildren bool                  `json:"hasLeafChildren"`
-	Children        []SystemHierarchyNode `json:"children"`
+	UID             string  `json:"uid"`
+	Name            string  `json:"name"`
+	SystemCode      *string `json:"systemCode,omitempty"`
+	SystemLevel     *string `json:"systemLevel,omitempty"`
+	HasLeafChildren bool    `json:"hasLeafChildren"`
+	// IsContainer is the facility container purpose (STOCK | TRASH) or null.
+	IsContainer *string               `json:"isContainer"`
+	Children    []SystemHierarchyNode `json:"children"`
 }
 
 type PhysicalItem struct {

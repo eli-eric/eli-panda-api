@@ -27,6 +27,8 @@ type ISystemsHandlers interface {
 	CreateNewSystem() echo.HandlerFunc
 	CreateNewSystemFromJira() echo.HandlerFunc
 	DeleteSystemRecursive() echo.HandlerFunc
+	GetFacilityDefaultSystems() echo.HandlerFunc
+	SetFacilityDefaultSystems() echo.HandlerFunc
 	GetSystemsWithSearchAndPagination() echo.HandlerFunc
 	GetSystemsHierarchy() echo.HandlerFunc
 	GetSystemLeavesByParentUID() echo.HandlerFunc
@@ -275,7 +277,7 @@ func (h *SystemsHandlers) CreateNewSystemFromJira() echo.HandlerFunc {
 // @Security BearerAuth
 // @Param uid path string true "System UID"
 // @Success 204 "No content"
-// @Failure 409 {array} models.SystemPhysicalItemInfo
+// @Failure 409 {array} models.SystemPhysicalItemInfo "Physical items attached, or ConflictResponse{code: CONTAINER} when the system (or a descendant) is a configured stock/trash container"
 // @Failure 500 "Internal server error"
 // @Router /v1/system/{uid} [delete]
 func (h *SystemsHandlers) DeleteSystemRecursive() echo.HandlerFunc {
@@ -285,6 +287,11 @@ func (h *SystemsHandlers) DeleteSystemRecursive() echo.HandlerFunc {
 		//get uid path param
 		uid := c.Param("uid")
 		userUid := c.Get("userUID").(string)
+
+		// a configured stock/trash container (or an ancestor of one) is protected
+		if err := h.systemsService.EnsureNotContainerSubtree(uid); err != nil {
+			return patchErrorResponse(c, err, "DeleteSystemRecursive")
+		}
 
 		// first check if there are systems with physical items
 		itemsInfo, err := h.systemsService.GetPhysicalItemsBySystemUidRecursive(uid)

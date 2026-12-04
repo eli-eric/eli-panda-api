@@ -1148,6 +1148,7 @@ func GetSystemsHierarchyEdgesQuery(facilityCode string) (result helpers.Database
 		n.name as name,
 		n.systemCode as systemCode,
 		n.systemLevel as systemLevel,
+		` + containerPurposeCypher("n") + ` as isContainer,
 		hasAnyParent as hasAnyParent
 	`
 	result.ReturnAlias = "uid"

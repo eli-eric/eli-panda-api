@@ -137,5 +137,9 @@ func MapSystemsRoutes(e *echo.Echo, h ISystemsHandlers, jwtMiddleware echo.Middl
 	// copy system(s) under an existing destination parent system
 	e.PUT("/v1/systems/copy", m.Authorization(h.CopySystem(), shared.ROLE_SYSTEMS_EDIT), jwtMiddleware)
 
+	// per-facility Stock/Trash containers
+	e.GET("/v1/facility/default-systems", m.Authorization(h.GetFacilityDefaultSystems(), shared.ROLE_SYSTEMS_VIEW), jwtMiddleware)
+	e.PUT("/v1/facility/default-systems", m.Authorization(h.SetFacilityDefaultSystems(), shared.ROLE_ADMIN), jwtMiddleware)
+
 	e.POST("/v1/system/:systemUid/assign-spare", m.Authorization(h.AssignSpareItem(), shared.ROLE_SYSTEMS_EDIT, shared.ROLE_ADMIN), jwtMiddleware)
 }

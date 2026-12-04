@@ -24,13 +24,15 @@ type SystemPathItem struct {
 // SystemDetail is the response of GET/PATCH /v1/system/{uid}. It is a superset of the
 // fields the legacy models.System detail returned, so existing consumers keep working.
 type SystemDetail struct {
-	UID                    string                    `json:"uid"`
-	Name                   string                    `json:"name"`
-	Description            *string                   `json:"description"`
-	SystemCode             *string                   `json:"systemCode"`
-	SystemAlias            *string                   `json:"systemAlias"`
-	SystemLevel            *string                   `json:"systemLevel"`
-	IsTreeNode             bool                      `json:"isTreeNode"`
+	UID         string  `json:"uid"`
+	Name        string  `json:"name"`
+	Description *string `json:"description"`
+	SystemCode  *string `json:"systemCode"`
+	SystemAlias *string `json:"systemAlias"`
+	SystemLevel *string `json:"systemLevel"`
+	IsTreeNode  bool    `json:"isTreeNode"`
+	// IsContainer is the facility container purpose (STOCK | TRASH) or null.
+	IsContainer            *string                   `json:"isContainer"`
 	LastUpdateTime         *time.Time                `json:"lastUpdateTime"`
 	ParentUID              *string                   `json:"parentUid"`
 	ParentPath             []SystemPathItem          `json:"parentPath"`
