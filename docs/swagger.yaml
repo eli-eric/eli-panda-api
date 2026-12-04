@@ -3889,7 +3889,10 @@ paths:
       - application/json
       description: 'Body {stock: {uid}|null, trash: {uid}|null}; absent key = unchanged,
         null = clear. A container must belong to the caller''s facility, not be deleted,
-        not hold an item directly, and stock != trash (400). Audited on the Facility.'
+        not hold an item directly, and stock != trash (400). The container level must
+        allow its per-item subsystems as children: Stock -> SUBSYSTEMS_AND_PARTS (KEY_SYSTEMS
+        or SUBSYSTEMS_AND_PARTS), Trash -> TRASH (TECHNOLOGY_UNIT, KEY_SYSTEMS or
+        SUBSYSTEMS_AND_PARTS); 400 otherwise. Audited on the Facility.'
       parameters:
       - description: '{stock, trash}'
         in: body
@@ -4739,15 +4742,17 @@ paths:
         {parentUid, name?, systemLevel?, location?}} (inherits responsible/location/zone
         from the parent like POST /v1/systems; default name = catalogue name, default
         level = first allowed under the parent) | {container: STOCK|TRASH} (creates
-        "<catalogue name> · EUN <eun>" at SUBSYSTEMS_AND_PARTS under the facility
-        container); item {itemUsage?, conditionStatus?}; displaced {expectedItemUid,
-        to: SWAP|STOCK|TRASH|SYSTEM, systemUid?, lastUpdateTime?, item?} required
-        iff the destination holds an item. An existing destination is never modified.
-        An emptied container subsystem is soft-deleted; a source holding IS_SPARE_FOR
-        loses all its spare links (audited both sides, coverage recalculated). Every
-        touched system gets a WAS_UPDATED_BY entry with a physicalItem ChangeEntry
-        (item + counterpart system) sharing operationId. dryRun=true returns the same
-        plan without writing.'
+        "<catalogue name> · EUN <eun>" under the facility container: SUBSYSTEMS_AND_PARTS
+        in Stock, TRASH in Trash; marked containerHolder=true); item {itemUsage?,
+        conditionStatus?}; displaced {expectedItemUid, to: SWAP|STOCK|TRASH|SYSTEM,
+        systemUid?, lastUpdateTime?, item?} required iff the destination holds an
+        item. An existing destination is never modified. displaced is only allowed
+        with an existing destination system. An emptied per-item container subsystem
+        (containerHolder) is soft-deleted; a source holding IS_SPARE_FOR loses all
+        its spare links (audited both sides, coverage recalculated). Every touched
+        system gets a WAS_UPDATED_BY entry with a physicalItem ChangeEntry (item +
+        counterpart system) sharing operationId. dryRun=true returns the same plan
+        without writing.'
       parameters:
       - description: Physical item UID
         in: path
@@ -4781,7 +4786,8 @@ paths:
           schema:
             $ref: '#/definitions/models.ConflictResponse'
         "422":
-          description: CONTAINER_NOT_CONFIGURED
+          description: CONTAINER_NOT_CONFIGURED (also when the container level does
+            not allow its per-item subsystem level)
           schema:
             $ref: '#/definitions/models.ConflictResponse'
         "500":
