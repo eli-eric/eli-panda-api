@@ -2677,7 +2677,7 @@ func GetSystemHistoryQuery(systemUID string) (result helpers.DatabaseQuery) {
 		MATCH(s:System{uid: $systemUID})
 		WITH s
 		MATCH(s)-[upd:WAS_UPDATED_BY]->(usr)
-		RETURN {uid: apoc.create.uuid(), changedAt: upd.at, changedBy: usr.lastName + " " + usr.firstName , historyType: "GENERAL", action: upd.action, changes: upd.changes, outsideResponsibility: coalesce(upd.outsideResponsibility, false)} as history
+		RETURN {uid: apoc.create.uuid(), changedAt: upd.at, changedBy: usr.lastName + " " + usr.firstName , historyType: "GENERAL", action: upd.action, changes: upd.changes, outsideResponsibility: coalesce(upd.outsideResponsibility, false), operationId: upd.operationId} as history
 		UNION		
 		MATCH(s:System{uid: $systemUID})
 		WITH s
@@ -2695,12 +2695,15 @@ func GetSystemHistoryQuery(systemUID string) (result helpers.DatabaseQuery) {
 		UNION		
 		MATCH(s:System{uid: $systemUID})
 		MATCH(itm)-[upd:WAS_MOVED_FROM]->(s)
+		// placement moves (operationId) are shown through their GENERAL physicalItem entries
+		WHERE upd.operationId IS NULL
 		WITH s,upd,itm
 		MATCH(usr:User{uid: upd.userUid})
 		RETURN {uid: apoc.create.uuid(), changedAt: upd.at, changedBy: usr.lastName + " " + usr.firstName , historyType: "ITEM_MOVE" , changes: upd.changes, detail: { systemUid: upd.movedToUid, systemName: itm.name, direction: "IN" }} as history
 		UNION		
 		MATCH(s:System{uid: $systemUID})
 		MATCH(itm)-[upd:WAS_MOVED_TO]->(s)
+		WHERE upd.operationId IS NULL
 		WITH s,upd,itm
 		MATCH(usr:User{uid: upd.userUid})
 		RETURN {uid: apoc.create.uuid(), changedAt: upd.at, changedBy: usr.lastName + " " + usr.firstName , historyType: "ITEM_MOVE" , changes: upd.changes, detail: { systemUid: upd.movedFromUid, systemName: itm.name, direction: "OUT" }} as history		

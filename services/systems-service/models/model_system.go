@@ -203,6 +203,8 @@ type SystemHistory struct {
 	Detail      *SystemHistoryDetail `json:"detail"`
 	// OutsideResponsibility marks a change made by a user not responsible for the system (soft lock).
 	OutsideResponsibility bool `json:"outsideResponsibility"`
+	// OperationID groups the entries of one placement command across systems (null otherwise).
+	OperationID *string `json:"operationId"`
 }
 
 type SystemHistoryDetail struct {

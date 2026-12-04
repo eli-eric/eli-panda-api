@@ -29,6 +29,7 @@ type ISystemsHandlers interface {
 	DeleteSystemRecursive() echo.HandlerFunc
 	GetFacilityDefaultSystems() echo.HandlerFunc
 	SearchPhysicalItems() echo.HandlerFunc
+	PlacePhysicalItem() echo.HandlerFunc
 	SetFacilityDefaultSystems() echo.HandlerFunc
 	GetSystemsWithSearchAndPagination() echo.HandlerFunc
 	GetSystemsHierarchy() echo.HandlerFunc
