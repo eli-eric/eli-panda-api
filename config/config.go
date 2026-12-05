@@ -32,6 +32,8 @@ func LoadConfiguraion() (*Config, error) {
 
 	config.AuthUserStatusCacheTTLSeconds = parseIntWithDefaultValue(os.Getenv("AUTH_USER_STATUS_CACHE_TTL_SECONDS"), 60)
 
+	config.McpServiceSecret = os.Getenv("API_MCP_SERVICE_SECRET")
+
 	return &config, nil
 }
 
@@ -56,6 +58,10 @@ type Config struct {
 	JwtSecret                     string
 	SaltRounds                    int
 	AuthUserStatusCacheTTLSeconds int
+
+	// McpServiceSecret authenticates panda-mcp at the MCP token endpoint
+	// (POST /v1/auth/mcp/token). Empty means the endpoint is not registered.
+	McpServiceSecret string
 
 	// API integrations
 	// Beamlines OKBase

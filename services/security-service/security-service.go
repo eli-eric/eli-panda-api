@@ -35,6 +35,7 @@ type ISecurityService interface {
 	GetTeamsAutocompleteCodebook(searchText string, limit int, facilityCode string) (result []codebookModels.Codebook, err error)
 	GetContactPersonRolesAutocompleteCodebook(searchText string, limit int, facilityCode string) (result []codebookModels.Codebook, err error)
 	GetUserByAzureIdToken(azureIdToken string, tenantId string) (authUser models.UserAuthInfo, err error)
+	IssueMCPAccessToken(email string, client string) (result models.MCPTokenResponse, err error)
 }
 
 // Create new security service instance

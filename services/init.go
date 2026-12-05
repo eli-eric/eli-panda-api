@@ -28,6 +28,7 @@ func InitializeServicesAndMapRoutes(e *echo.Echo, settings *config.Config, neo4j
 	securitySvc := securityService.NewSecurityService(settings, neo4jDriver)
 	securityHandlers := securityService.NewSecurityHandlers(securitySvc, userStatusValidator)
 	securityService.MapSecurityRoutes(e, securityHandlers, jwtMiddleware)
+	securityService.MapMCPTokenRoute(e, securityHandlers, settings.McpServiceSecret)
 	log.Info().Msg("Security  service initialized successfully.")
 
 	//security services used in handlers and maped in routes...
