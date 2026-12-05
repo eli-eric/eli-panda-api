@@ -187,6 +187,16 @@
   },
   {
    "start": [
+    "Facility"
+   ],
+   "end": [
+    "System"
+   ],
+   "type": "HAS_DEFAULT_SYSTEM",
+   "properties": []
+  },
+  {
+   "start": [
     "Publication"
    ],
    "end": [
@@ -737,7 +747,8 @@
     "RoomCard",
     "UserExperiment",
     "ExperimentalSystem",
-    "Researcher"
+    "Researcher",
+    "Facility"
    ],
    "end": [
     "User"
@@ -1287,6 +1298,10 @@
     },
     {
      "name": "isTreeNode",
+     "type": "Boolean"
+    },
+    {
+     "name": "containerHolder",
      "type": "Boolean"
     }
    ]

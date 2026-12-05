@@ -425,7 +425,7 @@ func InsertNewOrderOrderLineQuery(orderUID string, orderLine *models.OrderLine, 
 	// assign system to the item - priority: System (direct link) over ParentSystem (create subsystem)
 	if orderLine.System != nil && orderLine.System.UID != "" {
 		// New logic: direct link to existing system
-		result.Query += `MATCH(sys:System{uid: $systemUID}) MERGE(sys)-[:CONTAINS_ITEM]->(itm) WITH o, ccg, itm `
+		result.Query += `MATCH(sys:System{uid: $systemUID}) ` + orderLinePlacementGuardCypher("sys") + ` MERGE(sys)-[:CONTAINS_ITEM]->(itm) WITH o, ccg, itm `
 
 		result.Parameters["systemUID"] = orderLine.System.UID
 	} else if orderLine.ParentSystem != nil && orderLine.ParentSystem.UID != "" {
@@ -566,7 +566,7 @@ func UpdateOrderLineQuery(orderUid string, orderLine *models.OrderLine, facility
 		// assign system to the item - priority: System (direct link) over ParentSystem (create subsystem)
 		if orderLine.System != nil && orderLine.System.UID != "" {
 			// New logic: direct link to existing system
-			result.Query += `MATCH(sys:System{uid: $systemUID}) MERGE(sys)-[:CONTAINS_ITEM]->(itm) WITH o, ccg, itm `
+			result.Query += `MATCH(sys:System{uid: $systemUID}) ` + orderLinePlacementGuardCypher("sys") + ` MERGE(sys)-[:CONTAINS_ITEM]->(itm) WITH o, ccg, itm `
 
 			result.Parameters["systemUID"] = orderLine.System.UID
 		} else if orderLine.ParentSystem != nil && orderLine.ParentSystem.UID != "" {

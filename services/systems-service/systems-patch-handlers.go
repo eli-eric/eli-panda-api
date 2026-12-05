@@ -25,6 +25,8 @@ func patchErrorResponse(c echo.Context, err error, op string) error {
 		return helpers.BadRequest(err.Error())
 	case errors.Is(err, ErrStaleSystem):
 		return c.JSON(http.StatusConflict, models.ConflictResponse{Code: "STALE", Message: err.Error()})
+	case errors.Is(err, ErrContainerProtected):
+		return c.JSON(http.StatusConflict, models.ConflictResponse{Code: "CONTAINER", Message: err.Error()})
 	case errors.Is(err, helpers.ERR_DUPLICATE_SYSTEM_CODE):
 		return c.JSON(http.StatusConflict, models.ConflictResponse{Code: "DUPLICATE_SYSTEM_CODE", Message: "duplicate system code"})
 	}

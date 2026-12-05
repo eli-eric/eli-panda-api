@@ -2215,6 +2215,77 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/facility/default-systems": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The systems configured as the caller facility's Stock and Trash containers (null = not configured).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Systems"
+                ],
+                "summary": "Get the facility's Stock/Trash containers",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/models.FacilityDefaultSystems"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error"
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Body {stock: {uid}|null, trash: {uid}|null}; absent key = unchanged, null = clear. A container must belong to the caller's facility, not be deleted, not hold an item directly, and stock != trash (400). The container level must allow its per-item subsystems as children: Stock -\u003e SUBSYSTEMS_AND_PARTS (KEY_SYSTEMS or SUBSYSTEMS_AND_PARTS), Trash -\u003e TRASH (TECHNOLOGY_UNIT, KEY_SYSTEMS or SUBSYSTEMS_AND_PARTS); 400 otherwise. Audited on the Facility.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Systems"
+                ],
+                "summary": "Set the facility's Stock/Trash containers",
+                "parameters": [
+                    {
+                        "description": "{stock, trash}",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "type": "object"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/models.FacilityDefaultSystems"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad request"
+                    },
+                    "500": {
+                        "description": "Internal server error"
+                    }
+                }
+            }
+        },
         "/v1/files/link/{parentUid}": {
             "post": {
                 "security": [
@@ -2814,6 +2885,12 @@ const docTemplate = `{
                     "401": {
                         "description": "Unauthorized"
                     },
+                    "409": {
+                        "description": "DESTINATION_OCCUPIED or CONTAINER: a new order line targets a system that already holds an item or is a stock/trash container",
+                        "schema": {
+                            "$ref": "#/definitions/models.OrderLineConflictResponse"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error"
                     }
@@ -2856,6 +2933,12 @@ const docTemplate = `{
                     },
                     "401": {
                         "description": "Unauthorized"
+                    },
+                    "409": {
+                        "description": "DESTINATION_OCCUPIED or CONTAINER: a new order line targets a system that already holds an item or is a stock/trash container",
+                        "schema": {
+                            "$ref": "#/definitions/models.OrderLineConflictResponse"
+                        }
                     },
                     "500": {
                         "description": "Internal Server Error"
@@ -3557,6 +3640,79 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/physical-item/{uid}/placement": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "One command for every item placement. Body: source {systemUid, lastUpdateTime?, afterMove: KEEP|DELETE} (null only for an item without a holder); destination: exactly one of {systemUid, lastUpdateTime?} | {newSystem: {parentUid, name?, systemLevel?, location?}} (inherits responsible/location/zone from the parent like POST /v1/systems; default name = catalogue name, default level = first allowed under the parent) | {container: STOCK|TRASH} (creates \"\u003ccatalogue name\u003e · EUN \u003ceun\u003e\" under the facility container: SUBSYSTEMS_AND_PARTS in Stock, TRASH in Trash; marked containerHolder=true); item {itemUsage?, conditionStatus?}; displaced {expectedItemUid, to: SWAP|STOCK|TRASH|SYSTEM, systemUid?, lastUpdateTime?, item?} required iff the destination holds an item. An existing destination is never modified. displaced is only allowed with an existing destination system. An emptied per-item container subsystem (containerHolder) is soft-deleted; a source holding IS_SPARE_FOR loses all its spare links (audited both sides, coverage recalculated). Every touched system gets a WAS_UPDATED_BY entry with a physicalItem ChangeEntry (item + counterpart system) sharing operationId. dryRun=true returns the same plan without writing.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Systems"
+                ],
+                "summary": "Place a physical item (move / replace / add)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Physical item UID",
+                        "name": "uid",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Plan only, no writes",
+                        "name": "dryRun",
+                        "in": "query"
+                    },
+                    {
+                        "description": "Placement command",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "type": "object"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/models.PlacementPlan"
+                        }
+                    },
+                    "400": {
+                        "description": "Validation error"
+                    },
+                    "404": {
+                        "description": "Item or system not found (or of another facility)"
+                    },
+                    "409": {
+                        "description": "STALE | ITEM_MOVED | DESTINATION_OCCUPIED | HAS_CHILDREN | CONTAINER",
+                        "schema": {
+                            "$ref": "#/definitions/models.ConflictResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "CONTAINER_NOT_CONFIGURED (also when the container level does not allow its per-item subsystem level)",
+                        "schema": {
+                            "$ref": "#/definitions/models.ConflictResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error"
+                    }
+                }
+            }
+        },
         "/v1/physical-item/{uid}/properties": {
             "get": {
                 "security": [
@@ -3642,6 +3798,79 @@ const docTemplate = `{
                             "items": {
                                 "$ref": "#/definitions/models.PhysicalItemDetail"
                             }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad request"
+                    },
+                    "500": {
+                        "description": "Internal server error"
+                    }
+                }
+            }
+        },
+        "/v1/physical-items": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Facility-scoped item picker search, sorted by EUN. Items whose order line is not delivered are hidden unless includeUndelivered=true.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Systems"
+                ],
+                "summary": "Search physical items",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "EUN, serial number, catalogue number, catalogue or item name (case-insensitive contains)",
+                        "name": "search",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Only items whose holder IS_SPARE_FOR this system uid",
+                        "name": "spareFor",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "STOCK",
+                            "TRASH"
+                        ],
+                        "type": "string",
+                        "description": "Only items in the facility container",
+                        "name": "container",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Include undelivered order-line items (default false)",
+                        "name": "includeUndelivered",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page (default 1)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size (default 50, max 500)",
+                        "name": "pageSize",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/helpers.PaginationResult-models_PhysicalItemSearchRow"
                         }
                     },
                     "400": {
@@ -5248,7 +5477,7 @@ const docTemplate = `{
                         "description": "No content"
                     },
                     "409": {
-                        "description": "Conflict",
+                        "description": "Physical items attached, or ConflictResponse{code: CONTAINER} when the system (or a descendant) is a configured stock/trash container",
                         "schema": {
                             "type": "array",
                             "items": {
@@ -7519,6 +7748,37 @@ const docTemplate = `{
         }
     },
     "definitions": {
+        "helpers.ChangeEntity": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string"
+                },
+                "type": {
+                    "description": "e.g. \"category\", \"group\", \"property\", \"physicalProperty\", \"item\"",
+                    "type": "string"
+                },
+                "uid": {
+                    "type": "string"
+                }
+            }
+        },
+        "helpers.ChangeEntry": {
+            "type": "object",
+            "properties": {
+                "entity": {
+                    "$ref": "#/definitions/helpers.ChangeEntity"
+                },
+                "field": {
+                    "type": "string"
+                },
+                "newValue": {},
+                "oldValue": {},
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
         "helpers.ConflictErrorResponse": {
             "type": "object",
             "properties": {
@@ -7582,6 +7842,20 @@ const docTemplate = `{
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/models.OrderListItem"
+                    }
+                },
+                "totalCount": {
+                    "type": "integer"
+                }
+            }
+        },
+        "helpers.PaginationResult-models_PhysicalItemSearchRow": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/models.PhysicalItemSearchRow"
                     }
                 },
                 "totalCount": {
@@ -8290,6 +8564,17 @@ const docTemplate = `{
                 }
             }
         },
+        "models.FacilityDefaultSystems": {
+            "type": "object",
+            "properties": {
+                "stock": {
+                    "$ref": "#/definitions/models.SystemRef"
+                },
+                "trash": {
+                    "$ref": "#/definitions/models.SystemRef"
+                }
+            }
+        },
         "models.FileLink": {
             "type": "object",
             "properties": {
@@ -8631,6 +8916,17 @@ const docTemplate = `{
                 }
             }
         },
+        "models.OrderLineConflictResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "message": {
+                    "type": "string"
+                }
+            }
+        },
         "models.OrderLineDelivery": {
             "type": "object",
             "properties": {
@@ -8748,6 +9044,20 @@ const docTemplate = `{
                 }
             }
         },
+        "models.PhysicalItemCatalogueRef": {
+            "type": "object",
+            "properties": {
+                "catalogueNumber": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "uid": {
+                    "type": "string"
+                }
+            }
+        },
         "models.PhysicalItemDetail": {
             "type": "object",
             "properties": {
@@ -8798,6 +9108,26 @@ const docTemplate = `{
                 },
                 "usage": {
                     "$ref": "#/definitions/models.CodebookInfo"
+                }
+            }
+        },
+        "models.PhysicalItemHolder": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string"
+                },
+                "parentPath": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/models.SystemSimpleResponse"
+                    }
+                },
+                "systemCode": {
+                    "type": "string"
+                },
+                "uid": {
+                    "type": "string"
                 }
             }
         },
@@ -8861,6 +9191,47 @@ const docTemplate = `{
                 }
             }
         },
+        "models.PhysicalItemSearchRow": {
+            "type": "object",
+            "properties": {
+                "catalogueItem": {
+                    "$ref": "#/definitions/models.PhysicalItemCatalogueRef"
+                },
+                "conditionStatus": {
+                    "$ref": "#/definitions/models.CodebookRef"
+                },
+                "eun": {
+                    "type": "string"
+                },
+                "holder": {
+                    "description": "Holder is the live system holding the item (null for a legacy unplaced item).",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/models.PhysicalItemHolder"
+                        }
+                    ]
+                },
+                "inContainer": {
+                    "description": "InContainer is STOCK | TRASH when the holder is (in) a facility container.",
+                    "type": "string"
+                },
+                "isDelivered": {
+                    "type": "boolean"
+                },
+                "itemUsage": {
+                    "$ref": "#/definitions/models.CodebookRef"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "serialNumber": {
+                    "type": "string"
+                },
+                "uid": {
+                    "type": "string"
+                }
+            }
+        },
         "models.PhysicalItemServiceRef": {
             "type": "object",
             "properties": {
@@ -8875,6 +9246,202 @@ const docTemplate = `{
                 },
                 "order": {
                     "$ref": "#/definitions/models.PhysicalItemOrder"
+                },
+                "uid": {
+                    "type": "string"
+                }
+            }
+        },
+        "models.PlacementCreatedSystem": {
+            "type": "object",
+            "properties": {
+                "forItemUid": {
+                    "type": "string"
+                },
+                "location": {
+                    "$ref": "#/definitions/models.CodebookRef"
+                },
+                "parent": {
+                    "$ref": "#/definitions/models.PlacementSystemRef"
+                },
+                "responsible": {
+                    "$ref": "#/definitions/models.CodebookRef"
+                },
+                "system": {
+                    "$ref": "#/definitions/models.PlacementSystemRef"
+                },
+                "systemLevel": {
+                    "type": "string"
+                },
+                "zone": {
+                    "$ref": "#/definitions/models.CodebookRef"
+                }
+            }
+        },
+        "models.PlacementDeletedSystem": {
+            "type": "object",
+            "properties": {
+                "reason": {
+                    "type": "string"
+                },
+                "system": {
+                    "$ref": "#/definitions/models.PlacementSystemRef"
+                }
+            }
+        },
+        "models.PlacementItemChange": {
+            "type": "object",
+            "properties": {
+                "changes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/helpers.ChangeEntry"
+                    }
+                },
+                "item": {
+                    "$ref": "#/definitions/models.PlacementItemRef"
+                }
+            }
+        },
+        "models.PlacementItemRef": {
+            "type": "object",
+            "properties": {
+                "catalogueName": {
+                    "type": "string"
+                },
+                "eun": {
+                    "type": "string"
+                },
+                "name": {
+                    "description": "Name / SerialNumber let clients label items that have no EUN or catalogue item.",
+                    "type": "string"
+                },
+                "serialNumber": {
+                    "type": "string"
+                },
+                "uid": {
+                    "type": "string"
+                }
+            }
+        },
+        "models.PlacementMove": {
+            "type": "object",
+            "properties": {
+                "from": {
+                    "$ref": "#/definitions/models.PlacementSystemRef"
+                },
+                "item": {
+                    "$ref": "#/definitions/models.PlacementItemRef"
+                },
+                "operation": {
+                    "type": "string"
+                },
+                "to": {
+                    "$ref": "#/definitions/models.PlacementSystemRef"
+                }
+            }
+        },
+        "models.PlacementPlan": {
+            "type": "object",
+            "properties": {
+                "createdSystems": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/models.PlacementCreatedSystem"
+                    }
+                },
+                "deletedSystems": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/models.PlacementDeletedSystem"
+                    }
+                },
+                "dryRun": {
+                    "type": "boolean"
+                },
+                "itemChanges": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/models.PlacementItemChange"
+                    }
+                },
+                "moves": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/models.PlacementMove"
+                    }
+                },
+                "operationId": {
+                    "type": "string"
+                },
+                "outsideResponsibility": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/models.PlacementSystemRef"
+                    }
+                },
+                "releasedSpareLinks": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/models.PlacementSpareLink"
+                    }
+                },
+                "touchedSystems": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/models.PlacementTouchedSystem"
+                    }
+                }
+            }
+        },
+        "models.PlacementSpareLink": {
+            "type": "object",
+            "properties": {
+                "coveredSystem": {
+                    "$ref": "#/definitions/models.PlacementSystemRef"
+                },
+                "spareSystem": {
+                    "$ref": "#/definitions/models.PlacementSystemRef"
+                }
+            }
+        },
+        "models.PlacementSystemRef": {
+            "type": "object",
+            "properties": {
+                "container": {
+                    "type": "string"
+                },
+                "isNew": {
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "systemCode": {
+                    "type": "string"
+                },
+                "uid": {
+                    "type": "string"
+                }
+            }
+        },
+        "models.PlacementTouchedSystem": {
+            "type": "object",
+            "properties": {
+                "container": {
+                    "type": "string"
+                },
+                "isNew": {
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "outsideResponsibility": {
+                    "type": "boolean"
+                },
+                "systemCode": {
+                    "type": "string"
                 },
                 "uid": {
                     "type": "string"
@@ -9694,6 +10261,10 @@ const docTemplate = `{
                 "importance": {
                     "$ref": "#/definitions/models.CodebookRef"
                 },
+                "isContainer": {
+                    "description": "IsContainer is the facility container purpose (STOCK | TRASH) or null.",
+                    "type": "string"
+                },
                 "isTreeNode": {
                     "type": "boolean"
                 },
@@ -10046,6 +10617,10 @@ const docTemplate = `{
                 "hasLeafChildren": {
                     "type": "boolean"
                 },
+                "isContainer": {
+                    "description": "IsContainer is the facility container purpose (STOCK | TRASH) or null.",
+                    "type": "string"
+                },
                 "name": {
                     "type": "string"
                 },
@@ -10079,6 +10654,10 @@ const docTemplate = `{
                     "$ref": "#/definitions/models.SystemHistoryDetail"
                 },
                 "historyType": {
+                    "type": "string"
+                },
+                "operationId": {
+                    "description": "OperationID groups the entries of one placement command across systems (null otherwise).",
                     "type": "string"
                 },
                 "outsideResponsibility": {
@@ -10131,6 +10710,20 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "systemUid": {
+                    "type": "string"
+                }
+            }
+        },
+        "models.SystemRef": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string"
+                },
+                "systemCode": {
+                    "type": "string"
+                },
+                "uid": {
                     "type": "string"
                 }
             }

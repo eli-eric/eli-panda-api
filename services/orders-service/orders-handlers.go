@@ -2,6 +2,7 @@ package ordersService
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"panda/apigateway/helpers"
 	codebookModels "panda/apigateway/services/codebook-service/models"
@@ -149,6 +150,7 @@ func (h *OrdersHandlers) GetOrderWithOrderLinesByUid() echo.HandlerFunc {
 // @Param order body models.OrderDetail true "Order object that needs to be inserted"
 // @Success 200 {object} models.OrderDetail
 // @Failure 401 "Unauthorized"
+// @Failure 409 {object} models.OrderLineConflictResponse "DESTINATION_OCCUPIED or CONTAINER: a new order line targets a system that already holds an item or is a stock/trash container"
 // @Failure 500 "Internal Server Error"
 // @Router /v1/order [post]
 func (h *OrdersHandlers) InsertNewOrder() echo.HandlerFunc {
@@ -167,6 +169,9 @@ func (h *OrdersHandlers) InsertNewOrder() echo.HandlerFunc {
 		userUID := c.Get("userUID").(string)
 
 		newUID, err := h.ordersService.InsertNewOrder(order, facilityCode, userUID)
+		if conflict, ok := orderLineConflict(err); ok {
+			return c.JSON(http.StatusConflict, conflict)
+		}
 
 		if err == nil {
 			// get the updated order from the database
@@ -196,6 +201,7 @@ func (h *OrdersHandlers) InsertNewOrder() echo.HandlerFunc {
 // @Param order body models.OrderDetail true "Order object that needs to be updated"
 // @Success 200 {object} models.OrderDetail
 // @Failure 401 "Unauthorized"
+// @Failure 409 {object} models.OrderLineConflictResponse "DESTINATION_OCCUPIED or CONTAINER: a new order line targets a system that already holds an item or is a stock/trash container"
 // @Failure 500 "Internal Server Error"
 // @Router /v1/order [put]
 func (h *OrdersHandlers) UpdateOrder() echo.HandlerFunc {
@@ -214,6 +220,9 @@ func (h *OrdersHandlers) UpdateOrder() echo.HandlerFunc {
 		userUID := c.Get("userUID").(string)
 
 		err = h.ordersService.UpdateOrder(order, facilityCode, userUID)
+		if conflict, ok := orderLineConflict(err); ok {
+			return c.JSON(http.StatusConflict, conflict)
+		}
 
 		if err == nil {
 			// get the updated order from the database
@@ -572,4 +581,13 @@ func (h *OrdersHandlers) GetMinAndMaxOrderLinePrice() echo.HandlerFunc {
 		}
 
 	}
+}
+
+// orderLineConflict maps an order-line placement conflict to its 409 body.
+func orderLineConflict(err error) (models.OrderLineConflictResponse, bool) {
+	var conflict *OrderLinePlacementConflict
+	if errors.As(err, &conflict) {
+		return models.OrderLineConflictResponse{Code: conflict.Code, Message: conflict.Msg}, true
+	}
+	return models.OrderLineConflictResponse{}, false
 }

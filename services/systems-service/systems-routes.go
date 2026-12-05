@@ -106,6 +106,9 @@ func MapSystemsRoutes(e *echo.Echo, h ISystemsHandlers, jwtMiddleware echo.Middl
 
 	e.GET("/v1/systems/export-to-csv", m.Authorization(h.GetSystemAsCsv(), shared.ROLE_SYSTEMS_VIEW), jwtMiddleware)
 
+	// item-centric picker search (placement)
+	e.GET("/v1/physical-items", m.Authorization(h.SearchPhysicalItems(), shared.ROLE_SYSTEMS_VIEW), jwtMiddleware)
+
 	e.GET("/v1/physical-items/euns", m.Authorization(h.GetEuns(), shared.ROLE_SYSTEMS_VIEW), jwtMiddleware)
 
 	// sync systems locations by eun
@@ -128,6 +131,9 @@ func MapSystemsRoutes(e *echo.Echo, h ISystemsHandlers, jwtMiddleware echo.Middl
 
 	e.POST("/v1/systems/reload", m.Authorization(h.GetSystemsTreeByUids(), shared.ROLE_SYSTEMS_VIEW), jwtMiddleware)
 
+	// single placement command (move / replace / add); ?dryRun=true plans without writing
+	e.POST("/v1/physical-item/:uid/placement", m.Authorization(h.PlacePhysicalItem(), shared.ROLE_SYSTEMS_EDIT, shared.ROLE_ADMIN), jwtMiddleware)
+
 	e.POST("/v1/physical-item/move", m.Authorization(h.MovePhysicalItem(), shared.ROLE_SYSTEMS_EDIT, shared.ROLE_ADMIN), jwtMiddleware)
 
 	e.POST("/v1/physical-item/replace", m.Authorization(h.ReplacePhysicalItems(), shared.ROLE_SYSTEMS_EDIT, shared.ROLE_ADMIN), jwtMiddleware)
@@ -136,6 +142,10 @@ func MapSystemsRoutes(e *echo.Echo, h ISystemsHandlers, jwtMiddleware echo.Middl
 
 	// copy system(s) under an existing destination parent system
 	e.PUT("/v1/systems/copy", m.Authorization(h.CopySystem(), shared.ROLE_SYSTEMS_EDIT), jwtMiddleware)
+
+	// per-facility Stock/Trash containers
+	e.GET("/v1/facility/default-systems", m.Authorization(h.GetFacilityDefaultSystems(), shared.ROLE_SYSTEMS_VIEW), jwtMiddleware)
+	e.PUT("/v1/facility/default-systems", m.Authorization(h.SetFacilityDefaultSystems(), shared.ROLE_ADMIN), jwtMiddleware)
 
 	e.POST("/v1/system/:systemUid/assign-spare", m.Authorization(h.AssignSpareItem(), shared.ROLE_SYSTEMS_EDIT, shared.ROLE_ADMIN), jwtMiddleware)
 }
