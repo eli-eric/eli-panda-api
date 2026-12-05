@@ -115,6 +115,13 @@ request.
 - **GET**: `200` with results or empty array; `404` only for specific-entity lookups.
 - **Generic**: `401` auth, `403` authorization, `405` method not allowed, `500` internal.
 
+### panda-mcp (`mcp/`)
+
+MCP server for Claude and ChatGPT (Jira epic BSD-17). It is a **separate Go module**
+(`panda/mcp`, Go 1.25), so root `go build` / `go test ./...` don't include it — run
+`make test` inside `mcp/`. It calls this API over HTTP as the signed-in user and never
+touches Neo4j. See [`mcp/README.md`](./mcp/README.md).
+
 ## Configuration
 
 Copy `example.env` → `.env`. Key vars:
