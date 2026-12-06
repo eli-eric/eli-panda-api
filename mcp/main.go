@@ -18,6 +18,8 @@ import (
 	"panda/mcp/internal/config"
 	"panda/mcp/internal/pandaapi"
 	"panda/mcp/internal/server"
+	"panda/mcp/internal/tools"
+	"panda/mcp/internal/toolset"
 )
 
 // version is set at build time with -ldflags "-X main.version=...".
@@ -49,12 +51,22 @@ func run() error {
 		Str("service", "panda-mcp").
 		Logger()
 
+	api := pandaapi.New(cfg.APIURL, cfg.APITimeout)
+
+	// The policy checks every tool definition; a tool that isn't read-only or
+	// doesn't declare its PANDA role stops the service here.
+	policy, err := toolset.NewPolicy(tools.Catalog(api), cfg.Toolsets, cfg.ClientProfiles)
+	if err != nil {
+		return fmt.Errorf("invalid tool definitions:\n%w", err)
+	}
+
 	srv := &http.Server{
 		Addr: fmt.Sprintf(":%d", cfg.Port),
 		Handler: server.NewHandler(server.Options{
 			Version: version,
-			API:     pandaapi.New(cfg.APIURL, cfg.APITimeout),
+			API:     api,
 			Logger:  logger,
+			Policy:  policy,
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
@@ -73,6 +85,7 @@ func run() error {
 			Str("public_url", cfg.PublicURL.String()).
 			Str("api_url", cfg.APIURL.String()).
 			Strs("toolsets", cfg.Toolsets).
+			Interface("client_profiles", cfg.ClientProfiles).
 			Msg("panda-mcp listening")
 		serveErr <- srv.ListenAndServe()
 	}()
