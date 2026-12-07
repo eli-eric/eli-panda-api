@@ -1,0 +1,30 @@
+# Experimental dev deployment for ELIPANDA-508 (Neo4j 5).
+# REMOVE this file and docker-compose-dev.experimental.yml before merging to dev, and enable
+# "Compose up DEV REST API on push" again (it is disabled while this one deploys dev).
+#
+# Same as compose-up-dev-on-push.yml, but it deploys the branch under test to
+# api-dev.panda.eli-beams.eu with docker-compose-dev.experimental.yml layered on top.
+name: Compose up DEV REST API experimental (ELIPANDA-508)
+
+on:
+  push:
+    branches:
+      - "feat/ELIPANDA-508-neo4j-5"
+  workflow_dispatch:
+
+jobs:
+  compose-up:
+    runs-on: czechia-server
+    steps:
+      - name: Validate required secrets are set
+        run: |
+          test -n "${{ secrets.API_JWT_SECRET }}" || { echo "Error: API_JWT_SECRET is not set."; exit 1; }
+          test -n "${{ secrets.NEO4J_PASSWORD }}" || { echo "Error: NEO4J_PASSWORD is not set."; exit 1; }
+      - uses: actions/checkout@v3
+      - run: |
+          docker compose -f docker-compose-dev.yml -f docker-compose-dev.experimental.yml up -d --build
+        env:
+          API_JWT_SECRET: "${{ secrets.API_JWT_SECRET }}"
+          NEO4J_PASSWORD: "${{ secrets.NEO4J_PASSWORD }}"
+          API_INTEGRATION_B_OKBASE_API_KEY: "${{ secrets.API_INTEGRATION_B_OKBASE_API_KEY }}"
+          API_INTEGRATION_B_WOS_STARTER_API_KEY: "${{ secrets.API_INTEGRATION_B_WOS_STARTER_API_KEY }}"

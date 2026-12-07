@@ -1,0 +1,12 @@
+# Experimental dev deployment for ELIPANDA-508 (Neo4j 5).
+# REMOVE this file and .github/workflows/compose-up-dev-experimental.yml before merging to dev.
+#
+# Layered over docker-compose-dev.yml by compose-up-dev-experimental.yml:
+#   docker compose -f docker-compose-dev.yml -f docker-compose-dev.experimental.yml up -d --build
+# The dev API then uses the Neo4j 5 test database panda-neo4j-dev-v5 on panda-net-dev
+# (/home/panda/docker-composes/neo4j/dev-v5 on the panda server, a copy of the dev data, same
+# password) instead of the 4.4 panda-neo4j-dev.
+services:
+  panda-api-dev:
+    environment:
+      - NEO4J_HOST=panda-neo4j-dev-v5
