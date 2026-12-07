@@ -236,32 +236,17 @@ func (h *CatalogueHandlers) DeleteCatalogueCategory() echo.HandlerFunc {
 }
 
 // CopyCatalogueCategoryRecursive godoc
-// @Summary Copy catalogue category recursively
-// @Description Copies a catalogue category (including descendants) and returns the new root UID.
+// @Summary Copy catalogue category recursively (disabled)
+// @Description Disabled: the category tree is frozen, so copying categories is not allowed. Always returns 403.
 // @Tags Catalogue
-// @Produce plain
+// @Produce json
 // @Security BearerAuth
 // @Param uid path string true "Category UID"
-// @Success 201 {string} string
-// @Failure 500 "Internal server error"
+// @Failure 403 "Creating catalogue categories is disabled"
 // @Router /v1/catalogue/category/{uid}/copy [post]
 func (h *CatalogueHandlers) CopyCatalogueCategoryRecursive() echo.HandlerFunc {
-
 	return func(c echo.Context) error {
-
-		//get uid path param
-		uid := c.Param("uid")
-
-		// get catalogue item
-		newUID, err := h.catalogueService.CopyCatalogueCategoryRecursive(uid)
-
-		if err == nil {
-			return c.String(http.StatusCreated, newUID)
-		} else {
-			log.Error().Msg(err.Error())
-		}
-
-		return echo.ErrInternalServerError
+		return echo.NewHTTPError(http.StatusForbidden, ErrCategoryCreationDisabled)
 	}
 }
 
@@ -301,38 +286,23 @@ func (h *CatalogueHandlers) UpdateCatalogueCategory() echo.HandlerFunc {
 	}
 }
 
+// ErrCategoryCreationDisabled is returned by the create and copy endpoints: the category
+// tree is frozen, only existing categories (and their groups/properties) may be edited.
+const ErrCategoryCreationDisabled = "creating catalogue categories is disabled"
+
 // CreateCatalogueCategory godoc
-// @Summary Create catalogue category
-// @Description Creates a new catalogue category.
+// @Summary Create catalogue category (disabled)
+// @Description Disabled: the category tree is frozen, so new categories cannot be created. Always returns 403.
 // @Tags Catalogue
 // @Accept json
 // @Produce json
 // @Security BearerAuth
 // @Param body body models.CatalogueCategory true "Catalogue category"
-// @Success 200 {object} models.CatalogueCategory
-// @Failure 500 "Internal server error"
+// @Failure 403 "Creating catalogue categories is disabled"
 // @Router /v1/catalogue/category [post]
 func (h *CatalogueHandlers) CreateCatalogueCategory() echo.HandlerFunc {
-
 	return func(c echo.Context) error {
-
-		// lets bind catalogue category data from request body
-		catalogueCatgeory := new(models.CatalogueCategory)
-
-		if err := c.Bind(catalogueCatgeory); err == nil {
-			// create catalogue category
-			err := h.catalogueService.CreateCatalogueCategory(catalogueCatgeory)
-
-			if err == nil {
-				return c.JSON(http.StatusOK, catalogueCatgeory)
-			} else {
-				log.Error().Msg(err.Error())
-			}
-		} else {
-			log.Error().Msg(err.Error())
-		}
-
-		return echo.ErrInternalServerError
+		return echo.NewHTTPError(http.StatusForbidden, ErrCategoryCreationDisabled)
 	}
 }
 

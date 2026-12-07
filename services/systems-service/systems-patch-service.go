@@ -34,11 +34,18 @@ func mapWriteError(err error) error {
 	if err != nil && strings.Contains(err.Error(), duplicateSystemCodeMarker) {
 		return helpers.ERR_DUPLICATE_SYSTEM_CODE
 	}
+	if err != nil && strings.Contains(err.Error(), hasChildrenMarker) {
+		return errClearTreeNodeWithChildren()
+	}
 	return err
 }
 
 func validationErr(format string, args ...interface{}) error {
 	return &ValidationError{Msg: fmt.Sprintf(format, args...)}
+}
+
+func errClearTreeNodeWithChildren() error {
+	return validationErr("isTreeNode cannot be set to false while the system has subsystems")
 }
 
 var systemLevels = map[string]struct{}{
@@ -348,7 +355,26 @@ func (svc *SystemsService) buildSystemPlan(session neo4j.SessionWithContext, cur
 		}
 	}
 
+	if err := planTreeNode(plan, f.IsTreeNode, current); err != nil {
+		return nil, err
+	}
+
 	return plan, nil
+}
+
+// planTreeNode diffs the isTreeNode flag. Re-sending the current value is a no-op (even
+// false on an unflagged system with children, i.e. pre-migration data). Clearing a set flag
+// is refused while the system has non-deleted children.
+func planTreeNode(plan *patchPlan, patch *bool, current *models.SystemDetail) error {
+	if patch == nil || *patch == current.IsTreeNode {
+		return nil
+	}
+	if !*patch && current.Statistics.DirectSubsystemsCount > 0 {
+		return errClearTreeNodeWithChildren()
+	}
+	plan.changes = helpers.AppendIfChanged(plan.changes, "isTreeNode", helpers.ChangeTypeBoolean, current.IsTreeNode, *patch)
+	plan.scalars["isTreeNode"] = *patch
+	return nil
 }
 
 func (svc *SystemsService) buildItemPlan(session neo4j.SessionWithContext, facilityCode string, item *models.SystemDetailPhysicalItem, f *models.PatchPhysicalItemFields) (*patchPlan, error) {
@@ -402,6 +428,9 @@ func (svc *SystemsService) PatchSystem(uid, facilityCode, userUID string, f *mod
 	if err != nil {
 		return current, err
 	}
+	if err := svc.validateLevelUnderParent(session, &current, f, facilityCode); err != nil {
+		return current, err
+	}
 	plan, err := svc.buildSystemPlan(session, &current, f, facilityCode)
 	if err != nil {
 		return current, err
@@ -410,6 +439,39 @@ func (svc *SystemsService) PatchSystem(uid, facilityCode, userUID string, f *mod
 		return current, nil
 	}
 	return svc.writePatch(session, &current, facilityCode, userUID, plan, nil, plan.changes)
+}
+
+// validateLevelUnderParent applies the create rules to a level change: the new level
+// must be an allowed child level of the parent. Unchanged levels are never re-checked.
+func (svc *SystemsService) validateLevelUnderParent(session neo4j.SessionWithContext, current *models.SystemDetail, f *models.PatchSystemFields, facilityCode string) error {
+	if f.SystemLevel == nil || f.SystemLevel.Value == nil || current.ParentUID == nil {
+		return nil
+	}
+	level := *f.SystemLevel.Value
+	if current.SystemLevel != nil && *current.SystemLevel == level {
+		return nil
+	}
+	parentLevel, err := svc.parentLevel(session, current, facilityCode)
+	if err != nil {
+		return err
+	}
+	if !isAllowedChildLevel(parentLevel, level) {
+		return validationErr("systemLevel %s is not allowed under %s", level, *parentLevel)
+	}
+	return nil
+}
+
+// parentLevel reads the direct parent's level from the loaded path, falling back to
+// loading the parent when the path does not end with it.
+func (svc *SystemsService) parentLevel(session neo4j.SessionWithContext, current *models.SystemDetail, facilityCode string) (*string, error) {
+	if n := len(current.ParentPath); n > 0 && current.ParentPath[n-1].UID == *current.ParentUID {
+		return current.ParentPath[n-1].SystemLevel, nil
+	}
+	parent, err := svc.getSystemDetail(session, *current.ParentUID, facilityCode)
+	if err != nil {
+		return nil, err
+	}
+	return parent.SystemLevel, nil
 }
 
 func (svc *SystemsService) PatchSystemPhysicalItem(uid, facilityCode, userUID string, f *models.PatchPhysicalItemFields) (models.SystemDetail, error) {
@@ -467,7 +529,8 @@ func inheritFromParent(f *models.PatchSystemFields, parent *models.SystemDetail)
 	}
 }
 
-// CreateSystem creates a root system or a child of f.ParentUID with the given fields.
+// CreateSystem creates a root system or a child of f.ParentUID with the given fields. A parent
+// not yet flagged isTreeNode is flagged (and audited) in the same transaction.
 func (svc *SystemsService) CreateSystem(facilityCode, userUID string, f *models.CreateSystemFields) (models.SystemDetail, error) {
 	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
@@ -513,12 +576,17 @@ func (svc *SystemsService) CreateSystem(facilityCode, userUID string, f *models.
 	return svc.getSystemDetail(session, newUID, facilityCode)
 }
 
-// CreateSubsystem creates a child of parentUID; responsible/location/zone are inherited.
+// CreateSubsystem creates a child of parentUID; responsible/location/zone are inherited and
+// the parent becomes a tree node.
 func (svc *SystemsService) CreateSubsystem(parentUID, facilityCode, userUID string, req *models.CreateSubsystemRequest) (models.SystemDetail, error) {
 	name, level := req.Name, req.SystemLevel
 	return svc.CreateSystem(facilityCode, userUID, &models.CreateSystemFields{
 		ParentUID: &parentUID,
-		Fields:    models.PatchSystemFields{Name: &name, SystemLevel: &models.Optional[string]{Value: &level}},
+		Fields: models.PatchSystemFields{
+			Name:        &name,
+			SystemLevel: &models.Optional[string]{Value: &level},
+			IsTreeNode:  req.IsTreeNode,
+		},
 	})
 }
 

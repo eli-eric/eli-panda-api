@@ -30,6 +30,7 @@ type SystemDetail struct {
 	SystemCode             *string                   `json:"systemCode"`
 	SystemAlias            *string                   `json:"systemAlias"`
 	SystemLevel            *string                   `json:"systemLevel"`
+	IsTreeNode             bool                      `json:"isTreeNode"`
 	LastUpdateTime         *time.Time                `json:"lastUpdateTime"`
 	ParentUID              *string                   `json:"parentUid"`
 	ParentPath             []SystemPathItem          `json:"parentPath"`
@@ -69,6 +70,7 @@ type SystemDetailCatalogueItem struct {
 	UID             string       `json:"uid"`
 	Name            string       `json:"name"`
 	CatalogueNumber *string      `json:"catalogueNumber"`
+	Description     *string      `json:"description"`
 	Category        *CodebookRef `json:"category"`
 	Supplier        *CodebookRef `json:"supplier"`
 }
@@ -120,6 +122,8 @@ type PatchSystemFields struct {
 	Operators              *[]UIDRef
 	MaintainedBy           *[]UIDRef
 	MinimalSpareParstCount *Optional[float64]
+	// IsTreeNode: nil = absent (unchanged); null is rejected by the parser.
+	IsTreeNode *bool
 }
 
 // PatchPhysicalItemFields is the parsed PATCH /v1/system/{uid}/physical-item body.
@@ -140,6 +144,7 @@ type CreateSystemFields struct {
 type CreateSubsystemRequest struct {
 	Name        string `json:"name"`
 	SystemLevel string `json:"systemLevel"`
+	IsTreeNode  *bool  `json:"isTreeNode,omitempty"`
 }
 
 type SystemCodeGenerateRequest struct {
@@ -165,6 +170,7 @@ type SpareSystemRef struct {
 	Name         string                   `json:"name"`
 	SystemCode   *string                  `json:"systemCode"`
 	SystemLevel  *string                  `json:"systemLevel"`
+	SpCoverage   *float64                 `json:"sp_coverage"`
 	ParentPath   []SystemSimpleResponse   `json:"parentPath"`
 	Location     *CodebookRef             `json:"location"`
 	PhysicalItem *SpareSystemPhysicalItem `json:"physicalItem"`

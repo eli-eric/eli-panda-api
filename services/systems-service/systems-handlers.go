@@ -1221,7 +1221,7 @@ func (h *SystemsHandlers) GetSystemTypesBySystemTypeGroup() echo.HandlerFunc {
 
 // DeleteSystemTypeGroup godoc
 // @Summary Delete system type group
-// @Description Deletes a system type group.
+// @Description Deletes a system type group. Returns 409 while the group still contains any system type (used or not).
 // @Tags Systems
 // @Security BearerAuth
 // @Param uid path string true "System type group UID"

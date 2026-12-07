@@ -200,7 +200,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Creates a new catalogue category.",
+                "description": "Disabled: the category tree is frozen, so new categories cannot be created. Always returns 403.",
                 "consumes": [
                     "application/json"
                 ],
@@ -210,7 +210,7 @@ const docTemplate = `{
                 "tags": [
                     "Catalogue"
                 ],
-                "summary": "Create catalogue category",
+                "summary": "Create catalogue category (disabled)",
                 "parameters": [
                     {
                         "description": "Catalogue category",
@@ -223,14 +223,8 @@ const docTemplate = `{
                     }
                 ],
                 "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/models.CatalogueCategory"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal server error"
+                    "403": {
+                        "description": "Creating catalogue categories is disabled"
                     }
                 }
             }
@@ -417,14 +411,14 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Copies a catalogue category (including descendants) and returns the new root UID.",
+                "description": "Disabled: the category tree is frozen, so copying categories is not allowed. Always returns 403.",
                 "produces": [
-                    "text/plain"
+                    "application/json"
                 ],
                 "tags": [
                     "Catalogue"
                 ],
-                "summary": "Copy catalogue category recursively",
+                "summary": "Copy catalogue category recursively (disabled)",
                 "parameters": [
                     {
                         "type": "string",
@@ -435,14 +429,8 @@ const docTemplate = `{
                     }
                 ],
                 "responses": {
-                    "201": {
-                        "description": "Created",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal server error"
+                    "403": {
+                        "description": "Creating catalogue categories is disabled"
                     }
                 }
             }
@@ -4811,7 +4799,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Deletes a system type group.",
+                "description": "Deletes a system type group. Returns 409 while the group still contains any system type (used or not).",
                 "tags": [
                     "Systems"
                 ],
@@ -5279,7 +5267,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Partial update (absent key = unchanged, null = clear). Optional lastUpdateTime token; codebooks as {uid}; operators/maintainedBy replace the whole list. Writes the WAS_UPDATED_BY audit edge with the change delta.",
+                "description": "Partial update (absent key = unchanged, null = clear). Optional lastUpdateTime token; codebooks as {uid}; operators/maintainedBy replace the whole list. A systemLevel change must be an allowed child level of the parent (400 otherwise). isTreeNode is a boolean (null = 400); false is refused (400) while the system has non-deleted subsystems. Writes the WAS_UPDATED_BY audit edge with the change delta.",
                 "consumes": [
                     "application/json"
                 ],
@@ -5933,7 +5921,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Creates a child system; responsible, location and zone are inherited from the parent and the parent→child level rules are validated.",
+                "description": "Creates a child system; responsible, location and zone are inherited from the parent and the parent→child level rules are validated. Optional isTreeNode sets the flag on the new system. The parent is flagged isTreeNode=true (audited on the parent) when it was not already.",
                 "consumes": [
                     "application/json"
                 ],
@@ -6101,7 +6089,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Creates a root system, or a child of parentUid (absent responsible/location/zone are inherited, parent→child level rules validated). Body uses the PATCH field shapes; name and systemLevel are required. Writes the INSERT audit edge.",
+                "description": "Creates a root system, or a child of parentUid (absent responsible/location/zone are inherited, parent→child level rules validated). Body uses the PATCH field shapes (incl. optional isTreeNode); name and systemLevel are required. Writes the INSERT audit edge. The parent is flagged isTreeNode=true (audited on the parent) when it was not already.",
                 "consumes": [
                     "application/json"
                 ],
@@ -8209,6 +8197,9 @@ const docTemplate = `{
         "models.CreateSubsystemRequest": {
             "type": "object",
             "properties": {
+                "isTreeNode": {
+                    "type": "boolean"
+                },
                 "name": {
                     "type": "string"
                 },
@@ -9495,6 +9486,9 @@ const docTemplate = `{
                 "physicalItem": {
                     "$ref": "#/definitions/models.SpareSystemPhysicalItem"
                 },
+                "sp_coverage": {
+                    "type": "number"
+                },
                 "systemCode": {
                     "type": "string"
                 },
@@ -9700,6 +9694,9 @@ const docTemplate = `{
                 "importance": {
                     "$ref": "#/definitions/models.CodebookRef"
                 },
+                "isTreeNode": {
+                    "type": "boolean"
+                },
                 "lastUpdateTime": {
                     "type": "string"
                 },
@@ -9788,6 +9785,9 @@ const docTemplate = `{
                 },
                 "category": {
                     "$ref": "#/definitions/models.CodebookRef"
+                },
+                "description": {
+                    "type": "string"
                 },
                 "name": {
                     "type": "string"

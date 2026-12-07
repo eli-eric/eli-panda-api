@@ -236,6 +236,35 @@ func TestIntegration_PatchSystemValidation(t *testing.T) {
 	assert.ErrorAs(t, err, &ve)
 }
 
+func TestIntegration_PatchSystemLevelUnderParent(t *testing.T) {
+	svc, _ := integrationService(t)
+	level := func(l string) *models.Optional[string] { return &models.Optional[string]{Value: strPtr(l)} }
+	var ve *ValidationError
+
+	// s-tu sits under a SYSTEM_DOMAIN, which only allows TECHNOLOGY_UNIT children
+	_, err := svc.PatchSystem("s-tu", "B", "u-owner", &models.PatchSystemFields{SystemLevel: level("KEY_SYSTEMS")})
+	assert.ErrorAs(t, err, &ve)
+
+	// re-sending the current level is a no-op, not a rule check
+	_, err = svc.PatchSystem("s-tu", "B", "u-owner", &models.PatchSystemFields{SystemLevel: level("TECHNOLOGY_UNIT")})
+	assert.NoError(t, err)
+
+	// s-ks sits under a TECHNOLOGY_UNIT
+	_, err = svc.PatchSystem("s-ks", "B", "u-owner", &models.PatchSystemFields{SystemLevel: level("SUBSYSTEMS_AND_PARTS")})
+	assert.ErrorAs(t, err, &ve)
+	d, err := svc.PatchSystem("s-ks", "B", "u-owner", &models.PatchSystemFields{SystemLevel: level("TECHNOLOGY_UNIT")})
+	require.NoError(t, err)
+	assert.Equal(t, "TECHNOLOGY_UNIT", *d.SystemLevel)
+	_, err = svc.PatchSystem("s-ks", "B", "u-owner", &models.PatchSystemFields{SystemLevel: level("KEY_SYSTEMS")})
+	require.NoError(t, err)
+
+	// a root has no parent to constrain it
+	_, err = svc.PatchSystem("s-root", "B", "u-owner", &models.PatchSystemFields{SystemLevel: level("KEY_SYSTEMS")})
+	require.NoError(t, err)
+	_, err = svc.PatchSystem("s-root", "B", "u-owner", &models.PatchSystemFields{SystemLevel: level("SYSTEM_DOMAIN")})
+	require.NoError(t, err)
+}
+
 func TestIntegration_PatchTokenNanosecondRoundTrip(t *testing.T) {
 	svc, _ := integrationService(t)
 
