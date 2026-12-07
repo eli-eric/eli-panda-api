@@ -6,7 +6,7 @@ CALL {
   MATCH (loc:Location {code: line.roomCode, facility: 'B'})
   MATCH (ci:CatalogueItem {catalogueNumber: line.catalogueNumber})
   MERGE (sys:System {systemCode: line.systemCode})
-    ON CREATE SET sys.uid = apoc.create.uuid(),
+    ON CREATE SET sys.uid = randomUUID(),
                   sys.name = ci.name,
                   sys.systemLevel = 'SUBSYSTEMS_AND_PARTS',
                   sys.isTechnologicalUnit = false,
@@ -17,6 +17,6 @@ CALL {
   MERGE (parent)-[:HAS_SUBSYSTEM]->(sys)
   MERGE (sys)-[:HAS_LOCATION]->(loc)
   MERGE (sys)-[:CONTAINS_ITEM]->(itm:Item {name: sys.systemCode})
-    ON CREATE SET itm.uid = apoc.create.uuid(), itm.lastUpdateTime = datetime()
+    ON CREATE SET itm.uid = randomUUID(), itm.lastUpdateTime = datetime()
   MERGE (itm)-[:IS_BASED_ON]->(ci)
 } IN TRANSACTIONS OF 500 ROWS;

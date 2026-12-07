@@ -1,10 +1,10 @@
 package helpers
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"panda/apigateway/ioutils"
 	"panda/apigateway/services/codebook-service/models"
 	"reflect"
 	"strings"
@@ -13,16 +13,14 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/google/uuid"
-	"github.com/neo4j/neo4j-go-driver/v4/neo4j"
+	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 )
 
-func NewNeo4jSession(driver neo4j.Driver) (neo4j.Session, error) {
-	session := driver.NewSession(neo4j.SessionConfig{})
-	var err error
-	defer func() {
-		err = ioutils.DeferredClose(session, err)
-	}()
-	return session, err
+// NewNeo4jSession opens a session on the default database. The caller owns the
+// session and must Close it: driver v5 rejects any operation on a closed
+// session, so the session cannot be closed here.
+func NewNeo4jSession(driver neo4j.DriverWithContext) (neo4j.SessionWithContext, error) {
+	return driver.NewSession(context.Background(), neo4j.SessionConfig{}), nil
 }
 
 // not used yet - its for the future
@@ -84,7 +82,8 @@ func CreateOrUpdateNodeQuery(node interface{}) (DatabaseQuery, error) {
 }
 
 // get single node by uid
-func GetSingleNode(session neo4j.Session, node interface{}) (err error) {
+func GetSingleNode(session neo4j.SessionWithContext, node interface{}) (err error) {
+	ctx := context.Background()
 
 	typ := reflect.TypeOf(node)
 	uid := ""
@@ -153,14 +152,14 @@ func GetSingleNode(session neo4j.Session, node interface{}) (err error) {
 		strings.Join(fields, ","))
 
 	// Run the query
-	resultMap, err := session.ReadTransaction(func(tx neo4j.Transaction) (interface{}, error) {
+	resultMap, err := session.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (interface{}, error) {
 
-		result, err := tx.Run(query, map[string]interface{}{"uid": uid})
+		result, err := tx.Run(ctx, query, map[string]interface{}{"uid": uid})
 		if err != nil {
 			return nil, err
 		}
 
-		record, err := result.Single()
+		record, err := result.Single(ctx)
 		if err != nil {
 			if isNoRowsError(err) {
 				return nil, ERR_NO_ROWS
@@ -179,7 +178,7 @@ func GetSingleNode(session neo4j.Session, node interface{}) (err error) {
 	return err
 }
 
-func GetMultipleNodes[T any](session neo4j.Session, skip, limit int, searchText string) (result []T, totalCount int64, err error) {
+func GetMultipleNodes[T any](session neo4j.SessionWithContext, skip, limit int, searchText string) (result []T, totalCount int64, err error) {
 
 	dbQuery := DatabaseQuery{}
 	dbQuery.Parameters = make(map[string]interface{})
@@ -337,14 +336,15 @@ func HistoryLogQuery(uid, action, userUID string) (result DatabaseQuery) {
 	return result
 }
 
-func GetNeo4jSingleRecordAndMapToStruct[T any](session neo4j.Session, query DatabaseQuery) (result T, err error) {
-	resultMap, err := session.ReadTransaction(func(tx neo4j.Transaction) (interface{}, error) {
-		result, err := tx.Run(query.Query, query.Parameters)
+func GetNeo4jSingleRecordAndMapToStruct[T any](session neo4j.SessionWithContext, query DatabaseQuery) (result T, err error) {
+	ctx := context.Background()
+	resultMap, err := session.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (interface{}, error) {
+		result, err := tx.Run(ctx, query.Query, query.Parameters)
 		if err != nil {
 			return nil, err
 		}
 
-		record, err := result.Single()
+		record, err := result.Single(ctx)
 		if err != nil {
 			if isNoRowsError(err) {
 				return nil, ERR_NO_ROWS
@@ -364,14 +364,15 @@ func GetNeo4jSingleRecordAndMapToStruct[T any](session neo4j.Session, query Data
 	return result, err
 }
 
-func GetNeo4jSingleRecordSingleValue[T any](session neo4j.Session, query DatabaseQuery) (result T, err error) {
-	resultValue, err := session.ReadTransaction(func(tx neo4j.Transaction) (interface{}, error) {
-		result, err := tx.Run(query.Query, query.Parameters)
+func GetNeo4jSingleRecordSingleValue[T any](session neo4j.SessionWithContext, query DatabaseQuery) (result T, err error) {
+	ctx := context.Background()
+	resultValue, err := session.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (interface{}, error) {
+		result, err := tx.Run(ctx, query.Query, query.Parameters)
 		if err != nil {
 			return nil, err
 		}
 
-		record, err := result.Single()
+		record, err := result.Single(ctx)
 		if err != nil {
 			if isNoRowsError(err) {
 				return nil, ERR_NO_ROWS
@@ -393,15 +394,16 @@ func GetNeo4jSingleRecordSingleValue[T any](session neo4j.Session, query Databas
 	return result, err
 }
 
-func WriteNeo4jReturnSingleRecordAndMapToStruct[T any](session neo4j.Session, query DatabaseQuery) (result T, err error) {
+func WriteNeo4jReturnSingleRecordAndMapToStruct[T any](session neo4j.SessionWithContext, query DatabaseQuery) (result T, err error) {
+	ctx := context.Background()
 
-	resultMap, err := session.WriteTransaction(func(tx neo4j.Transaction) (interface{}, error) {
-		result, err := tx.Run(query.Query, query.Parameters)
+	resultMap, err := session.ExecuteWrite(ctx, func(tx neo4j.ManagedTransaction) (interface{}, error) {
+		result, err := tx.Run(ctx, query.Query, query.Parameters)
 		if err != nil {
 			return nil, err
 		}
 
-		record, err := result.Single()
+		record, err := result.Single(ctx)
 		if err != nil {
 			if isNoRowsError(err) {
 				return nil, ERR_NO_ROWS
@@ -421,14 +423,15 @@ func WriteNeo4jReturnSingleRecordAndMapToStruct[T any](session neo4j.Session, qu
 	return result, err
 }
 
-func WriteNeo4jAndReturnSingleValue[T any](session neo4j.Session, query DatabaseQuery) (result T, err error) {
-	resultValue, err := session.WriteTransaction(func(tx neo4j.Transaction) (interface{}, error) {
-		result, err := tx.Run(query.Query, query.Parameters)
+func WriteNeo4jAndReturnSingleValue[T any](session neo4j.SessionWithContext, query DatabaseQuery) (result T, err error) {
+	ctx := context.Background()
+	resultValue, err := session.ExecuteWrite(ctx, func(tx neo4j.ManagedTransaction) (interface{}, error) {
+		result, err := tx.Run(ctx, query.Query, query.Parameters)
 		if err != nil {
 			return nil, err
 		}
 
-		record, err := result.Single()
+		record, err := result.Single(ctx)
 		if err != nil {
 			if isNoRowsError(err) {
 				return nil, ERR_NO_ROWS
@@ -448,9 +451,10 @@ func WriteNeo4jAndReturnSingleValue[T any](session neo4j.Session, query Database
 	return result, err
 }
 
-func WriteNeo4jAndReturnNothing(session neo4j.Session, query DatabaseQuery) (err error) {
-	_, err = session.WriteTransaction(func(tx neo4j.Transaction) (interface{}, error) {
-		_, err := tx.Run(query.Query, query.Parameters)
+func WriteNeo4jAndReturnNothing(session neo4j.SessionWithContext, query DatabaseQuery) (err error) {
+	ctx := context.Background()
+	_, err = session.ExecuteWrite(ctx, func(tx neo4j.ManagedTransaction) (interface{}, error) {
+		_, err := tx.Run(ctx, query.Query, query.Parameters)
 
 		return nil, err
 	})
@@ -459,11 +463,12 @@ func WriteNeo4jAndReturnNothing(session neo4j.Session, query DatabaseQuery) (err
 }
 
 // write transaction with multiple queries
-func WriteNeo4jAndReturnNothingMultipleQueries(session neo4j.Session, queries ...DatabaseQuery) (err error) {
+func WriteNeo4jAndReturnNothingMultipleQueries(session neo4j.SessionWithContext, queries ...DatabaseQuery) (err error) {
+	ctx := context.Background()
 
-	_, err = session.WriteTransaction(func(tx neo4j.Transaction) (interface{}, error) {
+	_, err = session.ExecuteWrite(ctx, func(tx neo4j.ManagedTransaction) (interface{}, error) {
 		for _, query := range queries {
-			_, err := tx.Run(query.Query, query.Parameters)
+			_, err := tx.Run(ctx, query.Query, query.Parameters)
 
 			if err != nil {
 				log.Info().Msg(err.Error())
@@ -477,17 +482,18 @@ func WriteNeo4jAndReturnNothingMultipleQueries(session neo4j.Session, queries ..
 	return err
 }
 
-func GetNeo4jArrayOfNodes[T any](session neo4j.Session, query DatabaseQuery) (resultArray []T, err error) {
+func GetNeo4jArrayOfNodes[T any](session neo4j.SessionWithContext, query DatabaseQuery) (resultArray []T, err error) {
+	ctx := context.Background()
 	// Execute a query in a new Read Transaction
-	results, err := session.ReadTransaction(func(tx neo4j.Transaction) (interface{}, error) {
+	results, err := session.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (interface{}, error) {
 
-		result, err := tx.Run(query.Query, query.Parameters)
+		result, err := tx.Run(ctx, query.Query, query.Parameters)
 		if err != nil {
 			return nil, err
 		}
 
 		// Get a list of Movies from the Result
-		records, err := result.Collect()
+		records, err := result.Collect(ctx)
 		if err != nil {
 			return nil, err
 		}
@@ -509,15 +515,16 @@ func GetNeo4jArrayOfNodes[T any](session neo4j.Session, query DatabaseQuery) (re
 	return resultArray, err
 }
 
-func WriteNeo4jAndReturnArrayOfNodes[T any](session neo4j.Session, query DatabaseQuery) (resultArray []T, err error) {
-	results, err := session.WriteTransaction(func(tx neo4j.Transaction) (interface{}, error) {
+func WriteNeo4jAndReturnArrayOfNodes[T any](session neo4j.SessionWithContext, query DatabaseQuery) (resultArray []T, err error) {
+	ctx := context.Background()
+	results, err := session.ExecuteWrite(ctx, func(tx neo4j.ManagedTransaction) (interface{}, error) {
 
-		result, err := tx.Run(query.Query, query.Parameters)
+		result, err := tx.Run(ctx, query.Query, query.Parameters)
 		if err != nil {
 			return nil, err
 		}
 
-		records, err := result.Collect()
+		records, err := result.Collect(ctx)
 		if err != nil {
 			return nil, err
 		}
@@ -728,7 +735,7 @@ func AutoResolveObjectToUpdateQuery(dbQuery *DatabaseQuery, newObject any, origi
 	}
 }
 
-func LogDBHistory(session neo4j.Session, objectUID string, originObject any, newObject any, userUID string, action string) (uid string, err error) {
+func LogDBHistory(session neo4j.SessionWithContext, objectUID string, originObject any, newObject any, userUID string, action string) (uid string, err error) {
 
 	originSystemJSON := ""
 
@@ -1070,13 +1077,13 @@ var ERR_CONFLICT = errors.New("CONFLICT")
 var ERR_DUPLICATE_SYSTEM_CODE = errors.New("DUPLICATE_SYSTEM_CODE")
 var ERR_MISSING_REQUIRED_FIELD = errors.New("MISSING_REQUIRED_FIELD")
 
-// ERR_NO_ROWS is returned by the single-record neo4j helpers when Result.Single()
+// ERR_NO_ROWS is returned by the single-record neo4j helpers when Result.Single(ctx)
 // reports zero matching rows. Callers should use errors.Is(err, helpers.ERR_NO_ROWS)
 // rather than string-match the message.
 var ERR_NO_ROWS = errors.New("no matching records")
 
 // isNoRowsError detects the neo4j driver's "no more records" UsageError that
-// Result.Single() emits when a query returns zero rows. Used by the single-record
+// Result.Single(ctx) emits when a query returns zero rows. Used by the single-record
 // helpers to convert the driver's stringy error into our typed ERR_NO_ROWS sentinel.
 func isNoRowsError(err error) bool {
 	return err != nil && strings.Contains(err.Error(), "no more records")

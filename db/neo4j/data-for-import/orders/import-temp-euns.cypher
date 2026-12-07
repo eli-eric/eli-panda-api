@@ -20,13 +20,13 @@ LOAD CSV WITH HEADERS FROM 'file:///var/lib/neo4j/import/euns-orders-old.csv' AS
     lastUpdateBy: 'admin',
     notes: 'Imported from temporary excel sheet.'})
  with line, o, os, adminUser, f,deliveryTime, ccg
- set o.uid = apoc.create.uuid() 
+ set o.uid = randomUUID() 
 with line,o, os, adminUser, f, deliveryTime, ccg,
 case when line.catalogueNumber is null or line.catalogueNumber = 'NA' then trim(line.name) else trim(line.catalogueNumber) end as catalogueNumber,
 case when line.serialNumber is null or line.serialNumber = 'NA' then '' else trim(line.serialNumber) end as serialNumber
 MERGE(ci:CatalogueItem{catalogueNumber: catalogueNumber, name: trim(line.name), lastUpdateBy: 'admin', imported: true})-[:BELONGS_TO_CATEGORY]->(ccg)
 with line,o, os, adminUser, f, ci,deliveryTime, serialNumber
-set ci.uid = apoc.create.uuid()
+set ci.uid = randomUUID()
 with line,o, os, adminUser, f, ci,deliveryTime, serialNumber
   MERGE (o)-[ol:HAS_ORDER_LINE{ imported:true, isDelivered:true, deliveredTime: deliveryTime, lastUpdateBy: 'admin' }]->(itm:Item{
     imported: true, 
@@ -35,7 +35,7 @@ with line,o, os, adminUser, f, ci,deliveryTime, serialNumber
     serialNumber: serialNumber   
    })-[:IS_BASED_ON]->(ci)
   with line, o, os, adminUser, f, itm
-  set itm.uid = apoc.create.uuid()
+  set itm.uid = randomUUID()
   with line, o, os, adminUser, f
   MERGE(o)-[:WAS_UPDATED_BY{ at: datetime(), action: "INSERT" }]->(adminUser)
   MERGE(o)-[:BELONGS_TO_FACILITY]->(f)

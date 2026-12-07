@@ -17,5 +17,5 @@ level1.facility = "N",
 level2.facility = "N",
 level3.facility = "N"
     //add manualy uid!! and delete codes level1,level2
-    //MATCH(l:Location) where l.uid is null set l.uid = apoc.create.uuid()
+    //MATCH(l:Location) where l.uid is null set l.uid = randomUUID()
     //MATCH(l:Location) where l.deleteCode = true set l.code = null, l.deleteCode = null

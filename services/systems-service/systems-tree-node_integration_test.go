@@ -5,6 +5,7 @@
 package systemsService
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -12,16 +13,20 @@ import (
 	codebookModels "panda/apigateway/services/codebook-service/models"
 	"panda/apigateway/services/systems-service/models"
 
-	"github.com/neo4j/neo4j-go-driver/v4/neo4j"
+	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-func runCypher(t *testing.T, driver neo4j.Driver, cypher string) {
+func runCypher(t *testing.T, driver neo4j.DriverWithContext, cypher string) {
+	ctx := context.Background()
 	t.Helper()
-	session := driver.NewSession(neo4j.SessionConfig{AccessMode: neo4j.AccessModeWrite})
-	defer session.Close()
-	_, err := session.Run(cypher, nil)
+	session := driver.NewSession(ctx, neo4j.SessionConfig{AccessMode: neo4j.AccessModeWrite})
+	defer session.Close(ctx)
+	res, err := session.Run(ctx, cypher, nil)
+	require.NoError(t, err)
+	// Consume so the write is committed before the service under test reads it (driver v5).
+	_, err = res.Consume(ctx)
 	require.NoError(t, err)
 }
 
@@ -134,14 +139,15 @@ func TestIntegration_TreeNode_PatchWithoutChildrenIsAudited(t *testing.T) {
 }
 
 func TestIntegration_TreeNode_WriteGuardRejectsClearWithChildren(t *testing.T) {
+	ctx := context.Background()
 	_, driver := integrationService(t)
 
 	// simulate a child added between the pre-check read and the write
 	plan := newPatchPlan()
 	plan.scalars["isTreeNode"] = false
 	tok := time.Date(2026, 1, 1, 10, 0, 0, 123456789, time.UTC)
-	session := driver.NewSession(neo4j.SessionConfig{AccessMode: neo4j.AccessModeWrite})
-	defer session.Close()
+	session := driver.NewSession(ctx, neo4j.SessionConfig{AccessMode: neo4j.AccessModeWrite})
+	defer session.Close(ctx)
 	_, err := helpers.WriteNeo4jAndReturnSingleValue[string](session, PatchSystemQuery("s-tu", "B", "u-owner", &tok, plan, nil, "[]", false))
 	var ve *ValidationError
 	assert.ErrorAs(t, mapWriteError(err), &ve)
@@ -191,26 +197,28 @@ func TestIntegration_TreeNode_CreateSystemAcceptsFlag(t *testing.T) {
 }
 
 // countTreeNodeAudits counts audit edges on uid whose changes mention isTreeNode.
-func countTreeNodeAudits(t *testing.T, driver neo4j.Driver, uid string) int64 {
+func countTreeNodeAudits(t *testing.T, driver neo4j.DriverWithContext, uid string) int64 {
+	ctx := context.Background()
 	t.Helper()
-	session := driver.NewSession(neo4j.SessionConfig{})
-	defer session.Close()
-	rec, err := session.Run(`MATCH (:System{uid: $uid})-[r:WAS_UPDATED_BY]->() WHERE r.changes CONTAINS '"isTreeNode"' RETURN count(r) AS n`,
+	session := driver.NewSession(ctx, neo4j.SessionConfig{})
+	defer session.Close(ctx)
+	rec, err := session.Run(ctx, `MATCH (:System{uid: $uid})-[r:WAS_UPDATED_BY]->() WHERE r.changes CONTAINS '"isTreeNode"' RETURN count(r) AS n`,
 		map[string]interface{}{"uid": uid})
 	require.NoError(t, err)
-	single, err := rec.Single()
+	single, err := rec.Single(ctx)
 	require.NoError(t, err)
 	n, _ := single.Get("n")
 	return n.(int64)
 }
 
-func treeNodeFlag(t *testing.T, driver neo4j.Driver, uid string) interface{} {
+func treeNodeFlag(t *testing.T, driver neo4j.DriverWithContext, uid string) interface{} {
+	ctx := context.Background()
 	t.Helper()
-	session := driver.NewSession(neo4j.SessionConfig{})
-	defer session.Close()
-	rec, err := session.Run(`MATCH (s:System{uid: $uid}) RETURN s.isTreeNode AS v`, map[string]interface{}{"uid": uid})
+	session := driver.NewSession(ctx, neo4j.SessionConfig{})
+	defer session.Close(ctx)
+	rec, err := session.Run(ctx, `MATCH (s:System{uid: $uid}) RETURN s.isTreeNode AS v`, map[string]interface{}{"uid": uid})
 	require.NoError(t, err)
-	single, err := rec.Single()
+	single, err := rec.Single(ctx)
 	require.NoError(t, err)
 	v, _ := single.Get("v")
 	return v
@@ -223,51 +231,52 @@ func TestIntegration_TreeNode_LegacyChildPathsFlagTarget(t *testing.T) {
 		name   string
 		target string
 		setup  string
-		run    func(t *testing.T, driver neo4j.Driver)
+		run    func(t *testing.T, driver neo4j.DriverWithContext)
 	}{
 		{"copy carries flag and flags destination", "s-ks",
 			`MATCH (s:System{uid: 's-spare'}) SET s.isTreeNode = true`,
-			func(t *testing.T, driver neo4j.Driver) {
+			func(t *testing.T, driver neo4j.DriverWithContext) {
 				res := writeQuery[map[string]interface{}](t, driver, CopySystemsQuery(&models.SystemCopyRequest{SourceSystemUID: "s-spare", DestinationSystemUID: "s-ks"}, "B", "u-editor"))
 				copied := res["uids"].([]interface{})
 				require.Len(t, copied, 1)
 				assert.Equal(t, true, treeNodeFlag(t, driver, copied[0].(string)), "copy carries the source flag")
 			}},
 		{"move", "s-ks", "",
-			func(t *testing.T, driver neo4j.Driver) {
+			func(t *testing.T, driver neo4j.DriverWithContext) {
 				writeQuery[string](t, driver, MoveSystemsQuery(&models.SystemsMovement{TargetParentSystemUid: "s-ks", SystemsToMoveUids: []string{"s-spare"}}, "u-editor"))
 			}},
 		{"legacy create with parent", "s-ks", "",
-			func(t *testing.T, driver neo4j.Driver) {
+			func(t *testing.T, driver neo4j.DriverWithContext) {
 				parent := "s-ks"
 				writeQuery[string](t, driver, CreateNewSystemQuery(&models.System{Name: "Legacy", ParentUID: &parent}, "B", "u-editor"))
 			}},
 		{"system-code endpoint", "s-ks", "",
-			func(t *testing.T, driver neo4j.Driver) {
+			func(t *testing.T, driver neo4j.DriverWithContext) {
 				writeQuery[string](t, driver, CreateNewSystemForNewSystemCodeQuery("s-ks", "PMP-901", "st-1", "z-1", "B", "u-editor"))
 			}},
 		{"jira import", "s-ks", "",
-			func(t *testing.T, driver neo4j.Driver) {
+			func(t *testing.T, driver neo4j.DriverWithContext) {
 				req := &models.JiraSystemImportRequest{Name: "From Jira", Code: "JIRA-9", ParentSystemUID: "s-ks", ZoneUID: "z-1", SystemTypeUID: "st-1"}
 				writeQuery[string](t, driver, CreateNewSystemFromJiraQuery(req, "B", "u-editor"))
 			}},
 		{"control systems batch", "s-ks",
 			`MATCH (z:Zone{uid: 'z-1'}), (p:System{uid: 's-ks'}) CREATE (z)-[:HAS_DEFAULT_PARENT_SYSTEM]->(p)`,
-			func(t *testing.T, driver neo4j.Driver) {
-				session := driver.NewSession(neo4j.SessionConfig{AccessMode: neo4j.AccessModeWrite})
-				defer session.Close()
+			func(t *testing.T, driver neo4j.DriverWithContext) {
+				ctx := context.Background()
+				session := driver.NewSession(ctx, neo4j.SessionConfig{AccessMode: neo4j.AccessModeWrite})
+				defer session.Close(ctx)
 				created, err := helpers.WriteNeo4jAndReturnArrayOfNodes[models.SystemCodesResult](session, SaveNewSystemCodesQuery("st-1", "z-1", "PMP-", 3, 2, "B", "u-editor"))
 				require.NoError(t, err)
 				require.Len(t, created, 2)
 			}},
 		{"replace physical item", "s-other",
 			`MATCH (sp:System{uid: 's-spare'}) CREATE (sp)-[:CONTAINS_ITEM]->(:Item{uid: 'i-2', name: 'Pump X #2'})`,
-			func(t *testing.T, driver neo4j.Driver) {
+			func(t *testing.T, driver neo4j.DriverWithContext) {
 				move := &models.PhysicalItemMovement{SourceSystemUID: "s-ks", DestinationSystemUID: "s-spare", ParentSystemUID: "s-other"}
 				writeQuery[string](t, driver, ReplacePhysicalItemsQuery(move, "u-editor", "B"))
 			}},
 		{"move physical item", "s-other", "",
-			func(t *testing.T, driver neo4j.Driver) {
+			func(t *testing.T, driver neo4j.DriverWithContext) {
 				move := &models.PhysicalItemMovement{SourceSystemUID: "s-ks", DestinationSystemUID: "s-new", ParentSystemUID: "s-other", SystemName: "Moved"}
 				writeQuery[string](t, driver, MovePhysicalItemQuery(move, "u-editor"))
 			}},

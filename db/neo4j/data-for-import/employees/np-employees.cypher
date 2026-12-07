@@ -5,7 +5,7 @@ with split(trim(line.name)," ") as names, line, f
 with line,f, case when size(names) = 2 then names[0] when size(names) = 3 then names[1] + " " + names[2] end as firstName, case when size(names) = 2 then names[1] when size(names) = 3 then names[0] end as lastName
 MERGE(empl:Employee{employeeNumber: line.email})
 set 
-empl.uid = apoc.create.uuid(), 
+empl.uid = randomUUID(), 
 empl.firstName = firstName,
 empl.lastName = lastName,
 empl.deleted = false,

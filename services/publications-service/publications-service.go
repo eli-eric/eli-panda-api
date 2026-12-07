@@ -1,6 +1,7 @@
 package publicationsservice
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -10,11 +11,11 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/neo4j/neo4j-go-driver/v4/neo4j"
+	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 )
 
 type PublicationsService struct {
-	neo4jDriver      *neo4j.Driver
+	neo4jDriver      *neo4j.DriverWithContext
 	wosStarterApiUrl string
 	wosStarterApiKey string
 }
@@ -48,13 +49,15 @@ type IPublicationsService interface {
 	GetCountriesAutocomplete(searchText string, limit int) ([]codebookModels.Codebook, error)
 }
 
-func NewPublicationsService(driver *neo4j.Driver, wosSAPIURL, wosSAPIKEY string) IPublicationsService {
+func NewPublicationsService(driver *neo4j.DriverWithContext, wosSAPIURL, wosSAPIKEY string) IPublicationsService {
 	return &PublicationsService{neo4jDriver: driver, wosStarterApiUrl: wosSAPIURL, wosStarterApiKey: wosSAPIKEY}
 }
 
 func (svc *PublicationsService) GetPublicationByUid(uid string) (result models.Publication, err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	result.Uid = uid
 
@@ -102,8 +105,10 @@ func encodeAuthorsDepartments(publication *models.Publication) {
 }
 
 func (svc *PublicationsService) CreatePublication(publication *models.Publication, userUID string) (result models.Publication, err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	encodeAuthorsDepartments(publication)
 
@@ -147,8 +152,10 @@ func (svc *PublicationsService) CreatePublication(publication *models.Publicatio
 }
 
 func (svc *PublicationsService) UpdatePublication(publication *models.Publication, userUID string) (result models.Publication, err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	encodeAuthorsDepartments(publication)
 
@@ -194,8 +201,10 @@ func (svc *PublicationsService) UpdatePublication(publication *models.Publicatio
 }
 
 func (svc *PublicationsService) DeletePublication(uid string, userUID string) (err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	err = helpers.WriteNeo4jAndReturnNothingMultipleQueries(session,
 		helpers.SoftDeleteNodeQuery(uid),
@@ -206,8 +215,10 @@ func (svc *PublicationsService) DeletePublication(uid string, userUID string) (e
 }
 
 func (svc *PublicationsService) GetPublications(searchText string, page, pageSize int, sorting *[]helpers.Sorting, filtering *[]helpers.ColumnFilter) (result []models.Publication, totalCount int64, err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	limit := pageSize
 	if limit <= 0 {
@@ -469,8 +480,10 @@ func (svc *PublicationsService) GetPublicationByDoiFromWOS(doi string) (result m
 // Researcher methods
 
 func (svc *PublicationsService) GetResearcherByUid(uid string) (result models.Researcher, err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	result.Uid = uid
 
@@ -480,8 +493,10 @@ func (svc *PublicationsService) GetResearcherByUid(uid string) (result models.Re
 }
 
 func (svc *PublicationsService) GetResearchers(searchText string, page, pageSize int, sorting *[]helpers.Sorting) (result []models.Researcher, totalCount int64, err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	limit := pageSize
 	if limit <= 0 {
@@ -616,8 +631,10 @@ func mapResearcherSortField(fieldID string) string {
 }
 
 func (svc *PublicationsService) CreateResearcher(researcher *models.Researcher, userUID string) (result models.Researcher, err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	updateQuery := helpers.DatabaseQuery{}
 	updateQuery.Parameters = make(map[string]interface{})
@@ -655,8 +672,10 @@ func (svc *PublicationsService) CreateResearchers(researchers []models.Researche
 }
 
 func (svc *PublicationsService) UpdateResearcher(researcher *models.Researcher, userUID string) (result models.Researcher, err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	oldResearcher, err := svc.GetResearcherByUid(researcher.Uid)
 
@@ -684,8 +703,10 @@ func (svc *PublicationsService) UpdateResearcher(researcher *models.Researcher, 
 }
 
 func (svc *PublicationsService) DeleteResearcher(uid string, userUID string) (err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	err = helpers.WriteNeo4jAndReturnNothingMultipleQueries(session,
 		helpers.SoftDeleteNodeQuery(uid),
@@ -697,7 +718,9 @@ func (svc *PublicationsService) DeleteResearcher(uid string, userUID string) (er
 // Publication-Researcher relationship helpers
 
 func (svc *PublicationsService) getPublicationResearchers(uid string) ([]models.ResearcherRef, error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := helpers.DatabaseQuery{
 		Query: `MATCH (p:Publication {uid: $uid})-[:HAS_RESEARCHER]->(r:Researcher)
@@ -712,11 +735,13 @@ func (svc *PublicationsService) getPublicationResearchers(uid string) ([]models.
 }
 
 func (svc *PublicationsService) connectPublicationResearchers(pubUid string, researchers []models.ResearcherRef) error {
+	ctx := context.Background()
 	if len(researchers) == 0 {
 		return nil
 	}
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	for _, res := range researchers {
 		query := helpers.DatabaseQuery{
@@ -738,7 +763,9 @@ func (svc *PublicationsService) connectPublicationResearchers(pubUid string, res
 }
 
 func (svc *PublicationsService) updatePublicationResearchers(pubUid string, newResearchers []models.ResearcherRef) error {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	// 1. Get current researchers
 	oldResearchers, err := svc.getPublicationResearchers(pubUid)
@@ -805,7 +832,9 @@ func (svc *PublicationsService) updatePublicationResearchers(pubUid string, newR
 // Publication-Grant relationship helpers
 
 func (svc *PublicationsService) getPublicationGrants(uid string) ([]models.GrantRef, error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := helpers.DatabaseQuery{
 		Query: `MATCH (p:Publication {uid: $uid})-[:HAS_GRANT]->(g:Grant)
@@ -825,7 +854,9 @@ func (svc *PublicationsService) getPublicationGrants(uid string) ([]models.Grant
 }
 
 func (svc *PublicationsService) connectPublicationGrants(pubUid string, grants []models.GrantRef) error {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	for _, grant := range grants {
 		query := helpers.DatabaseQuery{
@@ -847,7 +878,9 @@ func (svc *PublicationsService) connectPublicationGrants(pubUid string, grants [
 }
 
 func (svc *PublicationsService) updatePublicationGrants(pubUid string, newGrants []models.GrantRef) error {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	// 1. Get current grants
 	oldGrants, err := svc.getPublicationGrants(pubUid)
@@ -912,14 +945,18 @@ func (svc *PublicationsService) updatePublicationGrants(pubUid string, newGrants
 // Grant CRUD methods
 
 func (svc *PublicationsService) GetGrantByUid(uid string) (result models.Grant, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 	result.Uid = uid
 	err = helpers.GetSingleNode(session, &result)
 	return result, err
 }
 
 func (svc *PublicationsService) GetGrants(searchText string, page, pageSize int, facilityCode string) (result []models.Grant, totalCount int64, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	limit := pageSize
 	if limit <= 0 {
@@ -974,7 +1011,9 @@ func (svc *PublicationsService) GetGrants(searchText string, page, pageSize int,
 }
 
 func (svc *PublicationsService) CreateGrant(grant *models.Grant, userUID string, facilityCode string) (result models.Grant, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	updateQuery := helpers.DatabaseQuery{}
 	updateQuery.Parameters = make(map[string]interface{})
@@ -1006,7 +1045,9 @@ func (svc *PublicationsService) CreateGrant(grant *models.Grant, userUID string,
 }
 
 func (svc *PublicationsService) UpdateGrant(grant *models.Grant, userUID string) (result models.Grant, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	oldGrant, err := svc.GetGrantByUid(grant.Uid)
 	if err != nil {
@@ -1031,7 +1072,9 @@ func (svc *PublicationsService) UpdateGrant(grant *models.Grant, userUID string)
 }
 
 func (svc *PublicationsService) DeleteGrant(uid string, userUID string) (err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	err = helpers.WriteNeo4jAndReturnNothingMultipleQueries(session,
 		helpers.SoftDeleteNodeQuery(uid),
@@ -1043,7 +1086,9 @@ func (svc *PublicationsService) DeleteGrant(uid string, userUID string) (err err
 // Codebook autocomplete methods
 
 func (svc *PublicationsService) GetExperimentalSystemsAutocomplete(searchText string, limit int, facilityCode string) (result []codebookModels.Codebook, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := helpers.DatabaseQuery{
 		Query: `MATCH(f:Facility{code:$facilityCode})
@@ -1064,7 +1109,9 @@ func (svc *PublicationsService) GetExperimentalSystemsAutocomplete(searchText st
 }
 
 func (svc *PublicationsService) GetUserExperimentsAutocomplete(searchText string, limit int, facilityCode string) (result []codebookModels.Codebook, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := helpers.DatabaseQuery{
 		Query: `MATCH(f:Facility{code:$facilityCode})
@@ -1085,7 +1132,9 @@ func (svc *PublicationsService) GetUserExperimentsAutocomplete(searchText string
 }
 
 func (svc *PublicationsService) GetCountriesAutocomplete(searchText string, limit int) (result []codebookModels.Codebook, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := helpers.DatabaseQuery{
 		Query: `MATCH(r:Country)

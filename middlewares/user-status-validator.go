@@ -1,6 +1,7 @@
 package middlewares
 
 import (
+	"context"
 	"fmt"
 	"sort"
 	"sync"
@@ -8,7 +9,7 @@ import (
 
 	"panda/apigateway/helpers"
 
-	"github.com/neo4j/neo4j-go-driver/v4/neo4j"
+	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 )
 
 type IUserStatusValidator interface {
@@ -29,13 +30,13 @@ type userStatusCacheEntry struct {
 }
 
 type UserStatusValidator struct {
-	neo4jDriver *neo4j.Driver
+	neo4jDriver *neo4j.DriverWithContext
 	ttl         time.Duration
 	cache       map[string]userStatusCacheEntry
 	cacheMux    sync.RWMutex
 }
 
-func NewUserStatusValidator(driver *neo4j.Driver, ttlSeconds int) IUserStatusValidator {
+func NewUserStatusValidator(driver *neo4j.DriverWithContext, ttlSeconds int) IUserStatusValidator {
 	ttl := time.Duration(ttlSeconds) * time.Second
 	if ttl <= 0 {
 		ttl = time.Minute
@@ -49,6 +50,7 @@ func NewUserStatusValidator(driver *neo4j.Driver, ttlSeconds int) IUserStatusVal
 }
 
 func (v *UserStatusValidator) ValidateUserEnabled(userUID string) (isEnabled bool, err error) {
+	ctx := context.Background()
 	if userUID == "" {
 		return false, fmt.Errorf("empty user uid")
 	}
@@ -64,6 +66,7 @@ func (v *UserStatusValidator) ValidateUserEnabled(userUID string) (isEnabled boo
 	}
 
 	session, err := helpers.NewNeo4jSession(*v.neo4jDriver)
+	defer session.Close(ctx)
 	if err != nil {
 		return false, err
 	}

@@ -1,6 +1,7 @@
 package catalogueService
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -16,7 +17,9 @@ import (
 // Does NOT rely on GetCatalogueCategoryWithDetailsByUid because that read filters out
 // groups with no properties — we need to see freshly-created empty groups too.
 func (svc *CatalogueService) fetchCategoryGroup(categoryUID, groupUID string) (models.CatalogueCategoryPropertyGroup, error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 	g, err := helpers.GetNeo4jSingleRecordAndMapToStruct[models.CatalogueCategoryPropertyGroup](session, GetCatalogueCategoryGroupByUidsQuery(categoryUID, groupUID))
 	if err != nil {
 		if errors.Is(err, helpers.ERR_NO_ROWS) {
@@ -30,7 +33,9 @@ func (svc *CatalogueService) fetchCategoryGroup(categoryUID, groupUID string) (m
 // listCategoryGroups loads every group under a category (including those with no
 // properties). Needed by PATCH group's lazy-seed step to see the complete sibling set.
 func (svc *CatalogueService) listCategoryGroups(categoryUID string) ([]models.CatalogueCategoryPropertyGroup, error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 	return helpers.GetNeo4jArrayOfNodes[models.CatalogueCategoryPropertyGroup](session, ListCatalogueCategoryGroupsQuery(categoryUID))
 }
 
@@ -62,7 +67,9 @@ func (svc *CatalogueService) GetCatalogueCategoryPhysicalProperty(categoryUID, p
 }
 
 func (svc *CatalogueService) CreateCatalogueCategoryGroup(categoryUID string, fields *models.CreateCatalogueCategoryGroupFields, userUID string) (result models.CatalogueCategoryPropertyGroup, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	// Order resolves inside the create transaction (payload value, else max(siblings)+10) —
 	// no pre-read, so concurrent creates can't race on a stale max.
@@ -84,7 +91,9 @@ func (svc *CatalogueService) CreateCatalogueCategoryGroup(categoryUID string, fi
 }
 
 func (svc *CatalogueService) PatchCatalogueCategoryGroup(categoryUID, groupUID string, fields *models.PatchCatalogueCategoryGroupFields, userUID string) (result models.CatalogueCategoryPropertyGroup, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	group, err := svc.fetchCategoryGroup(categoryUID, groupUID)
 	if err != nil {
@@ -145,7 +154,9 @@ func (svc *CatalogueService) PatchCatalogueCategoryGroup(categoryUID, groupUID s
 // fetchCategoryProperty loads a property with its parent group UID, type, unit, and
 // ordered fields so the PATCH flow can compute accurate change diffs.
 func (svc *CatalogueService) fetchCategoryProperty(categoryUID, propertyUID string) (CategoryPropertyWithGroup, error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 	p, err := helpers.GetNeo4jSingleRecordAndMapToStruct[CategoryPropertyWithGroup](session, GetCatalogueCategoryPropertyByUidsQuery(categoryUID, propertyUID))
 	if err != nil {
 		if errors.Is(err, helpers.ERR_NO_ROWS) {
@@ -157,7 +168,9 @@ func (svc *CatalogueService) fetchCategoryProperty(categoryUID, propertyUID stri
 }
 
 func (svc *CatalogueService) CreateCatalogueCategoryProperty(categoryUID, groupUID string, fields *models.CreateCatalogueCategoryPropertyFields, userUID string) (result models.CatalogueCategoryProperty, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	// Pre-validate type UID (required) + unit UID (optional) so an invalid codebook
 	// reference surfaces as 400 ErrPatchValidation instead of silent zero-row.
@@ -200,7 +213,9 @@ func (svc *CatalogueService) CreateCatalogueCategoryProperty(categoryUID, groupU
 }
 
 func (svc *CatalogueService) PatchCatalogueCategoryProperty(categoryUID, propertyUID string, fields *models.PatchCatalogueCategoryPropertyFields, userUID string) (result models.CatalogueCategoryProperty, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	original, err := svc.fetchCategoryProperty(categoryUID, propertyUID)
 	if err != nil {
@@ -291,7 +306,9 @@ func (svc *CatalogueService) PatchCatalogueCategoryProperty(categoryUID, propert
 }
 
 func (svc *CatalogueService) DeleteCatalogueCategoryProperty(categoryUID, propertyUID, userUID string) error {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	original, err := svc.fetchCategoryProperty(categoryUID, propertyUID)
 	if err != nil {
@@ -321,7 +338,9 @@ func (svc *CatalogueService) DeleteCatalogueCategoryProperty(categoryUID, proper
 
 // fetchCategoryPhysicalProperty loads a physical property scoped to a category.
 func (svc *CatalogueService) fetchCategoryPhysicalProperty(categoryUID, propertyUID string) (CategoryPropertyWithGroup, error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 	p, err := helpers.GetNeo4jSingleRecordAndMapToStruct[CategoryPropertyWithGroup](session, GetCatalogueCategoryPhysicalPropertyByUidsQuery(categoryUID, propertyUID))
 	if err != nil {
 		if errors.Is(err, helpers.ERR_NO_ROWS) {
@@ -333,7 +352,9 @@ func (svc *CatalogueService) fetchCategoryPhysicalProperty(categoryUID, property
 }
 
 func (svc *CatalogueService) CreateCatalogueCategoryPhysicalProperty(categoryUID string, fields *models.CreateCatalogueCategoryPhysicalPropertyFields, userUID string) (result models.CatalogueCategoryProperty, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	if fields.Type.UID == "" {
 		return result, fmt.Errorf("%w: property type uid is required", ErrPatchValidation)
@@ -373,7 +394,9 @@ func (svc *CatalogueService) CreateCatalogueCategoryPhysicalProperty(categoryUID
 }
 
 func (svc *CatalogueService) PatchCatalogueCategoryPhysicalProperty(categoryUID, propertyUID string, fields *models.PatchCatalogueCategoryPhysicalPropertyFields, userUID string) (result models.CatalogueCategoryProperty, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	original, err := svc.fetchCategoryPhysicalProperty(categoryUID, propertyUID)
 	if err != nil {
@@ -444,7 +467,9 @@ func (svc *CatalogueService) PatchCatalogueCategoryPhysicalProperty(categoryUID,
 }
 
 func (svc *CatalogueService) DeleteCatalogueCategoryPhysicalProperty(categoryUID, propertyUID, userUID string) error {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	original, err := svc.fetchCategoryPhysicalProperty(categoryUID, propertyUID)
 	if err != nil {
@@ -491,7 +516,9 @@ func toCatalogueCategoryProperty(p CategoryPropertyWithGroup) models.CatalogueCa
 }
 
 func (svc *CatalogueService) DeleteCatalogueCategoryGroup(categoryUID, groupUID, userUID string) error {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	group, err := svc.fetchCategoryGroup(categoryUID, groupUID)
 	if err != nil {
@@ -521,4 +548,3 @@ func (svc *CatalogueService) DeleteCatalogueCategoryGroup(categoryUID, groupUID,
 	}
 	return nil
 }
-

@@ -17,8 +17,6 @@ import (
 
 	"github.com/labstack/echo/v4"
 
-	_ "github.com/golang-migrate/migrate/v4/database/neo4j"
-	_ "github.com/golang-migrate/migrate/v4/source/file"
 
 	_ "panda/apigateway/docs"
 

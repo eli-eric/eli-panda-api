@@ -186,7 +186,8 @@ func CheckTeamReferencesQuery(uid, facilityCode string) helpers.DatabaseQuery {
 				OPTIONAL MATCH (t)<-[:HAS_RESPONSIBLE_TEAM]-(s:System)
 				WITH t, count(DISTINCT s) AS systemCount
 				OPTIONAL MATCH (t)<-[:HAS_TEAM]-(rc:RoomCard)
-				RETURN {systemCount: systemCount, roomCardCount: count(DISTINCT rc)} AS refs`,
+				WITH systemCount, count(DISTINCT rc) AS roomCardCount
+				RETURN {systemCount: systemCount, roomCardCount: roomCardCount} AS refs`,
 		ReturnAlias: "refs",
 		Parameters: map[string]interface{}{
 			"uid":          uid,

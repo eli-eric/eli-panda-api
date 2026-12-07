@@ -1,6 +1,7 @@
 package publicationsservice
 
 import (
+	"context"
 	"panda/apigateway/services/publications-service/models"
 	"testing"
 
@@ -11,10 +12,11 @@ import (
 )
 
 func TestGetPublicationByUid(t *testing.T) {
+	ctx := context.Background()
 	service := NewPublicationsService(&testsetup.TestDriver, "", "")
 
 	// Insert test data
-	_, err := testsetup.TestSession.Run(`CREATE (p:Publication {uid: "test123"}) RETURN p`, nil)
+	err := testsetup.Exec(ctx, `CREATE (p:Publication {uid: "test123"}) RETURN p`, nil)
 	assert.NoError(t, err)
 
 	// Run the actual test
@@ -25,11 +27,12 @@ func TestGetPublicationByUid(t *testing.T) {
 	assert.Equal(t, "test123", result.Uid)
 
 	// Clean up
-	_, err = testsetup.TestSession.Run(`MATCH (p:Publication {uid: "test123"}) DETACH DELETE p`, nil)
+	err = testsetup.Exec(ctx, `MATCH (p:Publication {uid: "test123"}) DETACH DELETE p`, nil)
 	assert.NoError(t, err)
 }
 
 func TestGetPublicationByUidNotFound(t *testing.T) {
+	ctx := context.Background()
 	service := NewPublicationsService(&testsetup.TestDriver, "", "")
 
 	// Run the actual test
@@ -38,18 +41,19 @@ func TestGetPublicationByUidNotFound(t *testing.T) {
 	// Assertions
 	assert.Error(t, err)
 
-	_, cleanupErr := testsetup.TestSession.Run(`MATCH (p:Publication {uid: "test123"}) DETACH DELETE p`, nil)
+	cleanupErr := testsetup.Exec(ctx, `MATCH (p:Publication {uid: "test123"}) DETACH DELETE p`, nil)
 	assert.NoError(t, cleanupErr)
 }
 
 // ==================== Researcher Tests ====================
 
 func TestGetResearcherByUid(t *testing.T) {
+	ctx := context.Background()
 	service := NewPublicationsService(&testsetup.TestDriver, "", "")
 	testUid := "test-researcher-" + uuid.New().String()
 
 	// Insert test data
-	_, err := testsetup.TestSession.Run(
+	err := testsetup.Exec(ctx,
 		`CREATE (r:Researcher {uid: $uid, firstName: "John", lastName: "Doe"}) RETURN r`,
 		map[string]interface{}{"uid": testUid},
 	)
@@ -65,7 +69,7 @@ func TestGetResearcherByUid(t *testing.T) {
 	assert.Equal(t, "Doe", result.LastName)
 
 	// Clean up
-	_, err = testsetup.TestSession.Run(`MATCH (r:Researcher {uid: $uid}) DETACH DELETE r`, map[string]interface{}{"uid": testUid})
+	err = testsetup.Exec(ctx, `MATCH (r:Researcher {uid: $uid}) DETACH DELETE r`, map[string]interface{}{"uid": testUid})
 	assert.NoError(t, err)
 }
 
@@ -81,6 +85,7 @@ func TestGetResearcherByUidNotFound(t *testing.T) {
 }
 
 func TestCreateResearcher(t *testing.T) {
+	ctx := context.Background()
 	service := NewPublicationsService(&testsetup.TestDriver, "", "")
 	testUid := "test-researcher-create-" + uuid.New().String()
 	userUid := "test-user-" + uuid.New().String()
@@ -112,18 +117,19 @@ func TestCreateResearcher(t *testing.T) {
 	assert.Equal(t, "Jane", dbResult.FirstName)
 
 	// Clean up
-	_, err = testsetup.TestSession.Run(`MATCH (r:Researcher {uid: $uid}) DETACH DELETE r`, map[string]interface{}{"uid": testUid})
+	err = testsetup.Exec(ctx, `MATCH (r:Researcher {uid: $uid}) DETACH DELETE r`, map[string]interface{}{"uid": testUid})
 	assert.NoError(t, err)
-	_, _ = testsetup.TestSession.Run(`MATCH (h:History {objectUID: $uid}) DETACH DELETE h`, map[string]interface{}{"uid": testUid})
+	_ = testsetup.Exec(ctx, `MATCH (h:History {objectUID: $uid}) DETACH DELETE h`, map[string]interface{}{"uid": testUid})
 }
 
 func TestUpdateResearcher(t *testing.T) {
+	ctx := context.Background()
 	service := NewPublicationsService(&testsetup.TestDriver, "", "")
 	testUid := "test-researcher-update-" + uuid.New().String()
 	userUid := "test-user-" + uuid.New().String()
 
 	// Insert test data
-	_, err := testsetup.TestSession.Run(
+	err := testsetup.Exec(ctx,
 		`CREATE (r:Researcher {uid: $uid, firstName: "Original", lastName: "Name"}) RETURN r`,
 		map[string]interface{}{"uid": testUid},
 	)
@@ -149,18 +155,19 @@ func TestUpdateResearcher(t *testing.T) {
 	assert.Equal(t, "Updated", dbResult.FirstName)
 
 	// Clean up
-	_, err = testsetup.TestSession.Run(`MATCH (r:Researcher {uid: $uid}) DETACH DELETE r`, map[string]interface{}{"uid": testUid})
+	err = testsetup.Exec(ctx, `MATCH (r:Researcher {uid: $uid}) DETACH DELETE r`, map[string]interface{}{"uid": testUid})
 	assert.NoError(t, err)
-	_, _ = testsetup.TestSession.Run(`MATCH (h:History {objectUID: $uid}) DETACH DELETE h`, map[string]interface{}{"uid": testUid})
+	_ = testsetup.Exec(ctx, `MATCH (h:History {objectUID: $uid}) DETACH DELETE h`, map[string]interface{}{"uid": testUid})
 }
 
 func TestDeleteResearcher(t *testing.T) {
+	ctx := context.Background()
 	service := NewPublicationsService(&testsetup.TestDriver, "", "")
 	testUid := "test-researcher-delete-" + uuid.New().String()
 	userUid := "test-user-" + uuid.New().String()
 
 	// Insert test data
-	_, err := testsetup.TestSession.Run(
+	err := testsetup.Exec(ctx,
 		`CREATE (r:Researcher {uid: $uid, firstName: "ToDelete", lastName: "Researcher"}) RETURN r`,
 		map[string]interface{}{"uid": testUid},
 	)
@@ -173,28 +180,29 @@ func TestDeleteResearcher(t *testing.T) {
 	assert.NoError(t, err)
 
 	// Verify soft delete (deleted flag should be true)
-	verifyResult, _ := testsetup.TestSession.Run(
+	verifyResult, _ := testsetup.TestSession.Run(ctx,
 		`MATCH (r:Researcher {uid: $uid}) RETURN r.deleted as deleted`,
 		map[string]interface{}{"uid": testUid},
 	)
-	if verifyResult.Next() {
+	if verifyResult.Next(ctx) {
 		deleted, _ := verifyResult.Record().Get("deleted")
 		assert.Equal(t, true, deleted)
 	}
 
 	// Clean up
-	_, err = testsetup.TestSession.Run(`MATCH (r:Researcher {uid: $uid}) DETACH DELETE r`, map[string]interface{}{"uid": testUid})
+	err = testsetup.Exec(ctx, `MATCH (r:Researcher {uid: $uid}) DETACH DELETE r`, map[string]interface{}{"uid": testUid})
 	assert.NoError(t, err)
-	_, _ = testsetup.TestSession.Run(`MATCH (h:History {objectUID: $uid}) DETACH DELETE h`, map[string]interface{}{"uid": testUid})
+	_ = testsetup.Exec(ctx, `MATCH (h:History {objectUID: $uid}) DETACH DELETE h`, map[string]interface{}{"uid": testUid})
 }
 
 func TestGetResearchers(t *testing.T) {
+	ctx := context.Background()
 	service := NewPublicationsService(&testsetup.TestDriver, "", "")
 	testPrefix := "test-researchers-list-" + uuid.New().String()
 
 	// Insert test data
 	for i := 1; i <= 3; i++ {
-		_, err := testsetup.TestSession.Run(
+		err := testsetup.Exec(ctx,
 			`CREATE (r:Researcher {uid: $uid, firstName: $firstName, lastName: "TestLastName"}) RETURN r`,
 			map[string]interface{}{
 				"uid":       testPrefix + "-" + string(rune('0'+i)),
@@ -213,11 +221,12 @@ func TestGetResearchers(t *testing.T) {
 	assert.GreaterOrEqual(t, len(results), 3)
 
 	// Clean up
-	_, err = testsetup.TestSession.Run(`MATCH (r:Researcher) WHERE r.uid STARTS WITH $prefix DETACH DELETE r`, map[string]interface{}{"prefix": testPrefix})
+	err = testsetup.Exec(ctx, `MATCH (r:Researcher) WHERE r.uid STARTS WITH $prefix DETACH DELETE r`, map[string]interface{}{"prefix": testPrefix})
 	assert.NoError(t, err)
 }
 
 func TestCreateResearchers(t *testing.T) {
+	ctx := context.Background()
 	service := NewPublicationsService(&testsetup.TestDriver, "", "")
 	testPrefix := "test-bulk-create-" + uuid.New().String()
 	userUid := "test-user-" + uuid.New().String()
@@ -246,18 +255,19 @@ func TestCreateResearchers(t *testing.T) {
 	}
 
 	// Clean up
-	_, err = testsetup.TestSession.Run(`MATCH (r:Researcher) WHERE r.uid STARTS WITH $prefix DETACH DELETE r`, map[string]interface{}{"prefix": testPrefix})
+	err = testsetup.Exec(ctx, `MATCH (r:Researcher) WHERE r.uid STARTS WITH $prefix DETACH DELETE r`, map[string]interface{}{"prefix": testPrefix})
 	assert.NoError(t, err)
-	_, _ = testsetup.TestSession.Run(`MATCH (h:History) WHERE h.objectUID STARTS WITH $prefix DETACH DELETE h`, map[string]interface{}{"prefix": testPrefix})
+	_ = testsetup.Exec(ctx, `MATCH (h:History) WHERE h.objectUID STARTS WITH $prefix DETACH DELETE h`, map[string]interface{}{"prefix": testPrefix})
 }
 
 func TestGetResearcherWithCitizenship(t *testing.T) {
+	ctx := context.Background()
 	service := NewPublicationsService(&testsetup.TestDriver, "", "")
 	testUid := "test-researcher-citizenship-" + uuid.New().String()
 	countryUid := "6626c1a0-a33b-4031-a12c-912e0ca2a650" // Czech Republic UID from migrations
 
 	// Insert test data with citizenship relationship
-	_, err := testsetup.TestSession.Run(
+	err := testsetup.Exec(ctx,
 		`CREATE (r:Researcher {uid: $uid, firstName: "Czech", lastName: "Researcher"})
 		 WITH r
 		 MATCH (c:Country {uid: $countryUid})
@@ -279,13 +289,14 @@ func TestGetResearcherWithCitizenship(t *testing.T) {
 	}
 
 	// Clean up
-	_, err = testsetup.TestSession.Run(`MATCH (r:Researcher {uid: $uid}) DETACH DELETE r`, map[string]interface{}{"uid": testUid})
+	err = testsetup.Exec(ctx, `MATCH (r:Researcher {uid: $uid}) DETACH DELETE r`, map[string]interface{}{"uid": testUid})
 	assert.NoError(t, err)
 }
 
 // ==================== Publication-Researcher Connection Tests ====================
 
 func TestCreatePublicationWithResearchers(t *testing.T) {
+	ctx := context.Background()
 	service := NewPublicationsService(&testsetup.TestDriver, "", "")
 	pubUid := "test-pub-with-researchers-" + uuid.New().String()
 	res1Uid := "test-res1-" + uuid.New().String()
@@ -293,7 +304,7 @@ func TestCreatePublicationWithResearchers(t *testing.T) {
 	userUid := "test-user-" + uuid.New().String()
 
 	// Create researchers first
-	_, err := testsetup.TestSession.Run(
+	err := testsetup.Exec(ctx,
 		`CREATE (r1:Researcher {uid: $uid1, firstName: "John", lastName: "Doe"})
 		 CREATE (r2:Researcher {uid: $uid2, firstName: "Jane", lastName: "Smith"})`,
 		map[string]interface{}{"uid1": res1Uid, "uid2": res2Uid},
@@ -326,18 +337,19 @@ func TestCreatePublicationWithResearchers(t *testing.T) {
 	assert.Equal(t, "YES", dbResult.EliPublication)
 
 	// Clean up
-	_, _ = testsetup.TestSession.Run(`MATCH (p:Publication {uid: $uid}) DETACH DELETE p`, map[string]interface{}{"uid": pubUid})
-	_, _ = testsetup.TestSession.Run(`MATCH (r:Researcher) WHERE r.uid IN [$uid1, $uid2] DETACH DELETE r`, map[string]interface{}{"uid1": res1Uid, "uid2": res2Uid})
-	_, _ = testsetup.TestSession.Run(`MATCH (h:History {objectUID: $uid}) DETACH DELETE h`, map[string]interface{}{"uid": pubUid})
+	_ = testsetup.Exec(ctx, `MATCH (p:Publication {uid: $uid}) DETACH DELETE p`, map[string]interface{}{"uid": pubUid})
+	_ = testsetup.Exec(ctx, `MATCH (r:Researcher) WHERE r.uid IN [$uid1, $uid2] DETACH DELETE r`, map[string]interface{}{"uid1": res1Uid, "uid2": res2Uid})
+	_ = testsetup.Exec(ctx, `MATCH (h:History {objectUID: $uid}) DETACH DELETE h`, map[string]interface{}{"uid": pubUid})
 }
 
 func TestGetPublicationWithResearchers(t *testing.T) {
+	ctx := context.Background()
 	service := NewPublicationsService(&testsetup.TestDriver, "", "")
 	pubUid := "test-pub-get-researchers-" + uuid.New().String()
 	resUid := "test-res-get-" + uuid.New().String()
 
 	// Insert test data with HAS_RESEARCHER relationship
-	_, err := testsetup.TestSession.Run(
+	err := testsetup.Exec(ctx,
 		`CREATE (p:Publication {uid: $pubUid, title: "Test Publication"})
 		 CREATE (r:Researcher {uid: $resUid, firstName: "Test", lastName: "Researcher"})
 		 CREATE (p)-[:HAS_RESEARCHER]->(r)`,
@@ -357,18 +369,19 @@ func TestGetPublicationWithResearchers(t *testing.T) {
 	assert.Equal(t, "Researcher", result.EliResearchers[0].LastName)
 
 	// Clean up
-	_, _ = testsetup.TestSession.Run(`MATCH (p:Publication {uid: $uid}) DETACH DELETE p`, map[string]interface{}{"uid": pubUid})
-	_, _ = testsetup.TestSession.Run(`MATCH (r:Researcher {uid: $uid}) DETACH DELETE r`, map[string]interface{}{"uid": resUid})
+	_ = testsetup.Exec(ctx, `MATCH (p:Publication {uid: $uid}) DETACH DELETE p`, map[string]interface{}{"uid": pubUid})
+	_ = testsetup.Exec(ctx, `MATCH (r:Researcher {uid: $uid}) DETACH DELETE r`, map[string]interface{}{"uid": resUid})
 }
 
 func TestUpdatePublicationAddResearchers(t *testing.T) {
+	ctx := context.Background()
 	service := NewPublicationsService(&testsetup.TestDriver, "", "")
 	pubUid := "test-pub-add-researchers-" + uuid.New().String()
 	resUid := "test-res-add-" + uuid.New().String()
 	userUid := "test-user-" + uuid.New().String()
 
 	// Create publication without researchers
-	_, err := testsetup.TestSession.Run(
+	err := testsetup.Exec(ctx,
 		`CREATE (p:Publication {uid: $pubUid, title: "Test Publication"})
 		 CREATE (r:Researcher {uid: $resUid, firstName: "New", lastName: "Researcher"})`,
 		map[string]interface{}{"pubUid": pubUid, "resUid": resUid},
@@ -396,19 +409,20 @@ func TestUpdatePublicationAddResearchers(t *testing.T) {
 	assert.Equal(t, "NO", dbResult.EliPublication)
 
 	// Clean up
-	_, _ = testsetup.TestSession.Run(`MATCH (p:Publication {uid: $uid}) DETACH DELETE p`, map[string]interface{}{"uid": pubUid})
-	_, _ = testsetup.TestSession.Run(`MATCH (r:Researcher {uid: $uid}) DETACH DELETE r`, map[string]interface{}{"uid": resUid})
-	_, _ = testsetup.TestSession.Run(`MATCH (h:History {objectUID: $uid}) DETACH DELETE h`, map[string]interface{}{"uid": pubUid})
+	_ = testsetup.Exec(ctx, `MATCH (p:Publication {uid: $uid}) DETACH DELETE p`, map[string]interface{}{"uid": pubUid})
+	_ = testsetup.Exec(ctx, `MATCH (r:Researcher {uid: $uid}) DETACH DELETE r`, map[string]interface{}{"uid": resUid})
+	_ = testsetup.Exec(ctx, `MATCH (h:History {objectUID: $uid}) DETACH DELETE h`, map[string]interface{}{"uid": pubUid})
 }
 
 func TestUpdatePublicationRemoveResearchers(t *testing.T) {
+	ctx := context.Background()
 	service := NewPublicationsService(&testsetup.TestDriver, "", "")
 	pubUid := "test-pub-remove-researchers-" + uuid.New().String()
 	resUid := "test-res-remove-" + uuid.New().String()
 	userUid := "test-user-" + uuid.New().String()
 
 	// Create publication with researcher
-	_, err := testsetup.TestSession.Run(
+	err := testsetup.Exec(ctx,
 		`CREATE (p:Publication {uid: $pubUid, title: "Test Publication"})
 		 CREATE (r:Researcher {uid: $resUid, firstName: "ToRemove", lastName: "Researcher"})
 		 CREATE (p)-[:HAS_RESEARCHER]->(r)`,
@@ -442,12 +456,13 @@ func TestUpdatePublicationRemoveResearchers(t *testing.T) {
 	assert.Equal(t, resUid, resResult.Uid)
 
 	// Clean up
-	_, _ = testsetup.TestSession.Run(`MATCH (p:Publication {uid: $uid}) DETACH DELETE p`, map[string]interface{}{"uid": pubUid})
-	_, _ = testsetup.TestSession.Run(`MATCH (r:Researcher {uid: $uid}) DETACH DELETE r`, map[string]interface{}{"uid": resUid})
-	_, _ = testsetup.TestSession.Run(`MATCH (h:History {objectUID: $uid}) DETACH DELETE h`, map[string]interface{}{"uid": pubUid})
+	_ = testsetup.Exec(ctx, `MATCH (p:Publication {uid: $uid}) DETACH DELETE p`, map[string]interface{}{"uid": pubUid})
+	_ = testsetup.Exec(ctx, `MATCH (r:Researcher {uid: $uid}) DETACH DELETE r`, map[string]interface{}{"uid": resUid})
+	_ = testsetup.Exec(ctx, `MATCH (h:History {objectUID: $uid}) DETACH DELETE h`, map[string]interface{}{"uid": pubUid})
 }
 
 func TestUpdatePublicationReplaceResearchers(t *testing.T) {
+	ctx := context.Background()
 	service := NewPublicationsService(&testsetup.TestDriver, "", "")
 	pubUid := "test-pub-replace-researchers-" + uuid.New().String()
 	res1Uid := "test-res-old-" + uuid.New().String()
@@ -455,7 +470,7 @@ func TestUpdatePublicationReplaceResearchers(t *testing.T) {
 	userUid := "test-user-" + uuid.New().String()
 
 	// Create publication with one researcher
-	_, err := testsetup.TestSession.Run(
+	err := testsetup.Exec(ctx,
 		`CREATE (p:Publication {uid: $pubUid, title: "Test Publication"})
 		 CREATE (r1:Researcher {uid: $res1Uid, firstName: "Old", lastName: "Researcher"})
 		 CREATE (r2:Researcher {uid: $res2Uid, firstName: "New", lastName: "Researcher"})
@@ -489,19 +504,20 @@ func TestUpdatePublicationReplaceResearchers(t *testing.T) {
 	assert.Equal(t, res2Uid, dbResult.EliResearchers[0].Uid)
 
 	// Clean up
-	_, _ = testsetup.TestSession.Run(`MATCH (p:Publication {uid: $uid}) DETACH DELETE p`, map[string]interface{}{"uid": pubUid})
-	_, _ = testsetup.TestSession.Run(`MATCH (r:Researcher) WHERE r.uid IN [$uid1, $uid2] DETACH DELETE r`, map[string]interface{}{"uid1": res1Uid, "uid2": res2Uid})
-	_, _ = testsetup.TestSession.Run(`MATCH (h:History {objectUID: $uid}) DETACH DELETE h`, map[string]interface{}{"uid": pubUid})
+	_ = testsetup.Exec(ctx, `MATCH (p:Publication {uid: $uid}) DETACH DELETE p`, map[string]interface{}{"uid": pubUid})
+	_ = testsetup.Exec(ctx, `MATCH (r:Researcher) WHERE r.uid IN [$uid1, $uid2] DETACH DELETE r`, map[string]interface{}{"uid1": res1Uid, "uid2": res2Uid})
+	_ = testsetup.Exec(ctx, `MATCH (h:History {objectUID: $uid}) DETACH DELETE h`, map[string]interface{}{"uid": pubUid})
 }
 
 // ==================== Grant Tests ====================
 
 func TestGetGrantByUid(t *testing.T) {
+	ctx := context.Background()
 	service := NewPublicationsService(&testsetup.TestDriver, "", "")
 	testUid := "test-grant-" + uuid.New().String()
 
 	// Insert test data
-	_, err := testsetup.TestSession.Run(
+	err := testsetup.Exec(ctx,
 		`CREATE (g:Grant {uid: $uid, code: "TEST-001", name: "Test Grant"}) RETURN g`,
 		map[string]interface{}{"uid": testUid},
 	)
@@ -517,7 +533,7 @@ func TestGetGrantByUid(t *testing.T) {
 	assert.Equal(t, "Test Grant", result.Name)
 
 	// Clean up
-	_, err = testsetup.TestSession.Run(`MATCH (g:Grant {uid: $uid}) DETACH DELETE g`, map[string]interface{}{"uid": testUid})
+	err = testsetup.Exec(ctx, `MATCH (g:Grant {uid: $uid}) DETACH DELETE g`, map[string]interface{}{"uid": testUid})
 	assert.NoError(t, err)
 }
 
@@ -533,6 +549,7 @@ func TestGetGrantByUidNotFound(t *testing.T) {
 }
 
 func TestCreateGrant(t *testing.T) {
+	ctx := context.Background()
 	service := NewPublicationsService(&testsetup.TestDriver, "", "")
 	testUid := "test-grant-create-" + uuid.New().String()
 	userUid := "test-user-" + uuid.New().String()
@@ -559,18 +576,19 @@ func TestCreateGrant(t *testing.T) {
 	assert.Equal(t, "TEST-CREATE-001", dbResult.Code)
 
 	// Clean up
-	_, err = testsetup.TestSession.Run(`MATCH (g:Grant {uid: $uid}) DETACH DELETE g`, map[string]interface{}{"uid": testUid})
+	err = testsetup.Exec(ctx, `MATCH (g:Grant {uid: $uid}) DETACH DELETE g`, map[string]interface{}{"uid": testUid})
 	assert.NoError(t, err)
-	_, _ = testsetup.TestSession.Run(`MATCH (h:History {objectUID: $uid}) DETACH DELETE h`, map[string]interface{}{"uid": testUid})
+	_ = testsetup.Exec(ctx, `MATCH (h:History {objectUID: $uid}) DETACH DELETE h`, map[string]interface{}{"uid": testUid})
 }
 
 func TestUpdateGrant(t *testing.T) {
+	ctx := context.Background()
 	service := NewPublicationsService(&testsetup.TestDriver, "", "")
 	testUid := "test-grant-update-" + uuid.New().String()
 	userUid := "test-user-" + uuid.New().String()
 
 	// Insert test data
-	_, err := testsetup.TestSession.Run(
+	err := testsetup.Exec(ctx,
 		`CREATE (g:Grant {uid: $uid, code: "ORIG-001", name: "Original Grant"}) RETURN g`,
 		map[string]interface{}{"uid": testUid},
 	)
@@ -596,18 +614,19 @@ func TestUpdateGrant(t *testing.T) {
 	assert.Equal(t, "UPDATED-001", dbResult.Code)
 
 	// Clean up
-	_, err = testsetup.TestSession.Run(`MATCH (g:Grant {uid: $uid}) DETACH DELETE g`, map[string]interface{}{"uid": testUid})
+	err = testsetup.Exec(ctx, `MATCH (g:Grant {uid: $uid}) DETACH DELETE g`, map[string]interface{}{"uid": testUid})
 	assert.NoError(t, err)
-	_, _ = testsetup.TestSession.Run(`MATCH (h:History {objectUID: $uid}) DETACH DELETE h`, map[string]interface{}{"uid": testUid})
+	_ = testsetup.Exec(ctx, `MATCH (h:History {objectUID: $uid}) DETACH DELETE h`, map[string]interface{}{"uid": testUid})
 }
 
 func TestDeleteGrant(t *testing.T) {
+	ctx := context.Background()
 	service := NewPublicationsService(&testsetup.TestDriver, "", "")
 	testUid := "test-grant-delete-" + uuid.New().String()
 	userUid := "test-user-" + uuid.New().String()
 
 	// Insert test data
-	_, err := testsetup.TestSession.Run(
+	err := testsetup.Exec(ctx,
 		`CREATE (g:Grant {uid: $uid, code: "DELETE-001", name: "To Delete Grant"}) RETURN g`,
 		map[string]interface{}{"uid": testUid},
 	)
@@ -620,29 +639,30 @@ func TestDeleteGrant(t *testing.T) {
 	assert.NoError(t, err)
 
 	// Verify soft delete (deleted flag should be true)
-	verifyResult, _ := testsetup.TestSession.Run(
+	verifyResult, _ := testsetup.TestSession.Run(ctx,
 		`MATCH (g:Grant {uid: $uid}) RETURN g.deleted as deleted`,
 		map[string]interface{}{"uid": testUid},
 	)
-	if verifyResult.Next() {
+	if verifyResult.Next(ctx) {
 		deleted, _ := verifyResult.Record().Get("deleted")
 		assert.Equal(t, true, deleted)
 	}
 
 	// Clean up
-	_, err = testsetup.TestSession.Run(`MATCH (g:Grant {uid: $uid}) DETACH DELETE g`, map[string]interface{}{"uid": testUid})
+	err = testsetup.Exec(ctx, `MATCH (g:Grant {uid: $uid}) DETACH DELETE g`, map[string]interface{}{"uid": testUid})
 	assert.NoError(t, err)
-	_, _ = testsetup.TestSession.Run(`MATCH (h:History {objectUID: $uid}) DETACH DELETE h`, map[string]interface{}{"uid": testUid})
+	_ = testsetup.Exec(ctx, `MATCH (h:History {objectUID: $uid}) DETACH DELETE h`, map[string]interface{}{"uid": testUid})
 }
 
 func TestGetGrants(t *testing.T) {
+	ctx := context.Background()
 	service := NewPublicationsService(&testsetup.TestDriver, "", "")
 	testPrefix := "test-grants-list-" + uuid.New().String()
 	facilityCode := "B"
 
 	// Insert test data with facility relationship
 	for i := 1; i <= 3; i++ {
-		_, err := testsetup.TestSession.Run(
+		err := testsetup.Exec(ctx,
 			`MATCH (f:Facility {code: $facilityCode})
 			 CREATE (g:Grant {uid: $uid, code: $code, name: $name})
 			 CREATE (g)-[:BELONGS_TO_FACILITY]->(f)
@@ -666,13 +686,14 @@ func TestGetGrants(t *testing.T) {
 	assert.GreaterOrEqual(t, len(results), 3)
 
 	// Clean up
-	_, err = testsetup.TestSession.Run(`MATCH (g:Grant) WHERE g.uid STARTS WITH $prefix DETACH DELETE g`, map[string]interface{}{"prefix": testPrefix})
+	err = testsetup.Exec(ctx, `MATCH (g:Grant) WHERE g.uid STARTS WITH $prefix DETACH DELETE g`, map[string]interface{}{"prefix": testPrefix})
 	assert.NoError(t, err)
 }
 
 // ==================== Publication-Grant Connection Tests ====================
 
 func TestCreatePublicationWithGrants(t *testing.T) {
+	ctx := context.Background()
 	service := NewPublicationsService(&testsetup.TestDriver, "", "")
 	pubUid := "test-pub-with-grants-" + uuid.New().String()
 	grant1Uid := "test-grant1-" + uuid.New().String()
@@ -680,7 +701,7 @@ func TestCreatePublicationWithGrants(t *testing.T) {
 	userUid := "test-user-" + uuid.New().String()
 
 	// Create grants first
-	_, err := testsetup.TestSession.Run(
+	err := testsetup.Exec(ctx,
 		`CREATE (g1:Grant {uid: $uid1, code: "G1", name: "Grant One"})
 		 CREATE (g2:Grant {uid: $uid2, code: "G2", name: "Grant Two"})`,
 		map[string]interface{}{"uid1": grant1Uid, "uid2": grant2Uid},
@@ -710,18 +731,19 @@ func TestCreatePublicationWithGrants(t *testing.T) {
 	assert.Equal(t, 2, len(dbResult.Grants))
 
 	// Clean up
-	_, _ = testsetup.TestSession.Run(`MATCH (p:Publication {uid: $uid}) DETACH DELETE p`, map[string]interface{}{"uid": pubUid})
-	_, _ = testsetup.TestSession.Run(`MATCH (g:Grant) WHERE g.uid IN [$uid1, $uid2] DETACH DELETE g`, map[string]interface{}{"uid1": grant1Uid, "uid2": grant2Uid})
-	_, _ = testsetup.TestSession.Run(`MATCH (h:History {objectUID: $uid}) DETACH DELETE h`, map[string]interface{}{"uid": pubUid})
+	_ = testsetup.Exec(ctx, `MATCH (p:Publication {uid: $uid}) DETACH DELETE p`, map[string]interface{}{"uid": pubUid})
+	_ = testsetup.Exec(ctx, `MATCH (g:Grant) WHERE g.uid IN [$uid1, $uid2] DETACH DELETE g`, map[string]interface{}{"uid1": grant1Uid, "uid2": grant2Uid})
+	_ = testsetup.Exec(ctx, `MATCH (h:History {objectUID: $uid}) DETACH DELETE h`, map[string]interface{}{"uid": pubUid})
 }
 
 func TestGetPublicationWithGrants(t *testing.T) {
+	ctx := context.Background()
 	service := NewPublicationsService(&testsetup.TestDriver, "", "")
 	pubUid := "test-pub-get-grants-" + uuid.New().String()
 	grantUid := "test-grant-get-" + uuid.New().String()
 
 	// Insert test data with HAS_GRANT relationship
-	_, err := testsetup.TestSession.Run(
+	err := testsetup.Exec(ctx,
 		`CREATE (p:Publication {uid: $pubUid, title: "Test Publication"})
 		 CREATE (g:Grant {uid: $grantUid, code: "TEST-G", name: "Test Grant"})
 		 CREATE (p)-[:HAS_GRANT]->(g)`,
@@ -741,18 +763,19 @@ func TestGetPublicationWithGrants(t *testing.T) {
 	assert.Equal(t, "Test Grant", result.Grants[0].Name)
 
 	// Clean up
-	_, _ = testsetup.TestSession.Run(`MATCH (p:Publication {uid: $uid}) DETACH DELETE p`, map[string]interface{}{"uid": pubUid})
-	_, _ = testsetup.TestSession.Run(`MATCH (g:Grant {uid: $uid}) DETACH DELETE g`, map[string]interface{}{"uid": grantUid})
+	_ = testsetup.Exec(ctx, `MATCH (p:Publication {uid: $uid}) DETACH DELETE p`, map[string]interface{}{"uid": pubUid})
+	_ = testsetup.Exec(ctx, `MATCH (g:Grant {uid: $uid}) DETACH DELETE g`, map[string]interface{}{"uid": grantUid})
 }
 
 func TestUpdatePublicationAddGrants(t *testing.T) {
+	ctx := context.Background()
 	service := NewPublicationsService(&testsetup.TestDriver, "", "")
 	pubUid := "test-pub-add-grants-" + uuid.New().String()
 	grantUid := "test-grant-add-" + uuid.New().String()
 	userUid := "test-user-" + uuid.New().String()
 
 	// Create publication without grants
-	_, err := testsetup.TestSession.Run(
+	err := testsetup.Exec(ctx,
 		`CREATE (p:Publication {uid: $pubUid, title: "Test Publication"})
 		 CREATE (g:Grant {uid: $grantUid, code: "NEW-G", name: "New Grant"})`,
 		map[string]interface{}{"pubUid": pubUid, "grantUid": grantUid},
@@ -778,19 +801,20 @@ func TestUpdatePublicationAddGrants(t *testing.T) {
 	assert.Equal(t, grantUid, dbResult.Grants[0].Uid)
 
 	// Clean up
-	_, _ = testsetup.TestSession.Run(`MATCH (p:Publication {uid: $uid}) DETACH DELETE p`, map[string]interface{}{"uid": pubUid})
-	_, _ = testsetup.TestSession.Run(`MATCH (g:Grant {uid: $uid}) DETACH DELETE g`, map[string]interface{}{"uid": grantUid})
-	_, _ = testsetup.TestSession.Run(`MATCH (h:History {objectUID: $uid}) DETACH DELETE h`, map[string]interface{}{"uid": pubUid})
+	_ = testsetup.Exec(ctx, `MATCH (p:Publication {uid: $uid}) DETACH DELETE p`, map[string]interface{}{"uid": pubUid})
+	_ = testsetup.Exec(ctx, `MATCH (g:Grant {uid: $uid}) DETACH DELETE g`, map[string]interface{}{"uid": grantUid})
+	_ = testsetup.Exec(ctx, `MATCH (h:History {objectUID: $uid}) DETACH DELETE h`, map[string]interface{}{"uid": pubUid})
 }
 
 func TestUpdatePublicationRemoveGrants(t *testing.T) {
+	ctx := context.Background()
 	service := NewPublicationsService(&testsetup.TestDriver, "", "")
 	pubUid := "test-pub-remove-grants-" + uuid.New().String()
 	grantUid := "test-grant-remove-" + uuid.New().String()
 	userUid := "test-user-" + uuid.New().String()
 
 	// Create publication with grant
-	_, err := testsetup.TestSession.Run(
+	err := testsetup.Exec(ctx,
 		`CREATE (p:Publication {uid: $pubUid, title: "Test Publication"})
 		 CREATE (g:Grant {uid: $grantUid, code: "REMOVE-G", name: "To Remove Grant"})
 		 CREATE (p)-[:HAS_GRANT]->(g)`,
@@ -824,7 +848,7 @@ func TestUpdatePublicationRemoveGrants(t *testing.T) {
 	assert.Equal(t, grantUid, grantResult.Uid)
 
 	// Clean up
-	_, _ = testsetup.TestSession.Run(`MATCH (p:Publication {uid: $uid}) DETACH DELETE p`, map[string]interface{}{"uid": pubUid})
-	_, _ = testsetup.TestSession.Run(`MATCH (g:Grant {uid: $uid}) DETACH DELETE g`, map[string]interface{}{"uid": grantUid})
-	_, _ = testsetup.TestSession.Run(`MATCH (h:History {objectUID: $uid}) DETACH DELETE h`, map[string]interface{}{"uid": pubUid})
+	_ = testsetup.Exec(ctx, `MATCH (p:Publication {uid: $uid}) DETACH DELETE p`, map[string]interface{}{"uid": pubUid})
+	_ = testsetup.Exec(ctx, `MATCH (g:Grant {uid: $uid}) DETACH DELETE g`, map[string]interface{}{"uid": grantUid})
+	_ = testsetup.Exec(ctx, `MATCH (h:History {objectUID: $uid}) DETACH DELETE h`, map[string]interface{}{"uid": pubUid})
 }

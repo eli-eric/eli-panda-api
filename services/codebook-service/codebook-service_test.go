@@ -1,6 +1,7 @@
 package codebookService
 
 import (
+	"context"
 	"testing"
 
 	"github.com/google/uuid"
@@ -58,14 +59,16 @@ func TestUpdateCodebook_NameOnly_DoesNotChangeCode(t *testing.T) {
 }
 
 func createTestUser(t *testing.T, uid string) {
+	ctx := context.Background()
 	t.Helper()
-	_, err := testsetup.TestSession.Run(`CREATE (:User {uid: $uid})`, map[string]interface{}{"uid": uid})
+	err := testsetup.Exec(ctx, `CREATE (:User {uid: $uid})`, map[string]interface{}{"uid": uid})
 	assert.NoError(t, err)
 }
 
 func createTestUnit(t *testing.T, uid string, name string, code string) {
+	ctx := context.Background()
 	t.Helper()
-	_, err := testsetup.TestSession.Run(`CREATE (:Unit {uid: $uid, name: $name, code: $code})`, map[string]interface{}{
+	err := testsetup.Exec(ctx, `CREATE (:Unit {uid: $uid, name: $name, code: $code})`, map[string]interface{}{
 		"uid":  uid,
 		"name": name,
 		"code": code,
@@ -74,10 +77,11 @@ func createTestUnit(t *testing.T, uid string, name string, code string) {
 }
 
 func getUnitNameAndCode(t *testing.T, uid string) (name string, code string) {
+	ctx := context.Background()
 	t.Helper()
-	result, err := testsetup.TestSession.Run(`MATCH (u:Unit {uid: $uid}) RETURN u.name as name, u.code as code`, map[string]interface{}{"uid": uid})
+	result, err := testsetup.TestSession.Run(ctx, `MATCH (u:Unit {uid: $uid}) RETURN u.name as name, u.code as code`, map[string]interface{}{"uid": uid})
 	assert.NoError(t, err)
-	assert.True(t, result.Next())
+	assert.True(t, result.Next(ctx))
 
 	rawName, _ := result.Record().Get("name")
 	rawCode, _ := result.Record().Get("code")
@@ -89,9 +93,10 @@ func getUnitNameAndCode(t *testing.T, uid string) (name string, code string) {
 }
 
 func cleanupTestCodebookData(t *testing.T, uids ...string) {
+	ctx := context.Background()
 	t.Helper()
 	for _, uid := range uids {
-		_, err := testsetup.TestSession.Run(`MATCH (n {uid: $uid}) DETACH DELETE n`, map[string]interface{}{"uid": uid})
+		err := testsetup.Exec(ctx, `MATCH (n {uid: $uid}) DETACH DELETE n`, map[string]interface{}{"uid": uid})
 		assert.NoError(t, err)
 	}
 }
