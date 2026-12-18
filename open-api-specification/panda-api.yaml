@@ -3536,6 +3536,31 @@ paths:
       summary: Update codebook item
       tags:
       - Codebooks
+  /v1/codebook/{codebookCode}/export:
+    get:
+      description: 'Returns all values of the given codebook as CSV. CSV header: Name,Code,UID'
+      parameters:
+      - description: Codebook code
+        in: path
+        name: codebookCode
+        required: true
+        type: string
+      produces:
+      - text/csv
+      responses:
+        "200":
+          description: CSV file
+        "401":
+          description: Unauthorized
+        "404":
+          description: Codebook not found
+        "500":
+          description: Internal server error
+      security:
+      - BearerAuth: []
+      summary: Export codebook as CSV
+      tags:
+      - Codebooks
   /v1/codebook/{codebookCode}/tree:
     get:
       description: Returns codebook tree structure for the given codebook code.
@@ -3980,6 +4005,26 @@ paths:
       security:
       - BearerAuth: []
       summary: Get grants
+      tags:
+      - Grants
+  /v1/grants/export:
+    get:
+      description: 'CSV header: Code,Name,Grant Group,UID'
+      parameters:
+      - description: search
+        in: query
+        name: search
+        type: string
+      produces:
+      - text/csv
+      responses:
+        "200":
+          description: CSV file
+        "500":
+          description: Internal Server Error
+      security:
+      - BearerAuth: []
+      summary: Get grants as CSV
       tags:
       - Grants
   /v1/order:
@@ -4958,6 +5003,27 @@ paths:
       security:
       - BearerAuth: []
       summary: Create multiple researchers
+      tags:
+      - Researchers
+  /v1/researchers/export:
+    get:
+      description: 'CSV header: Last Name,First Name,Identification Number,ORCID,Scopus
+        ID,ResearcherID,Citizenship,UID'
+      parameters:
+      - description: search
+        in: query
+        name: search
+        type: string
+      produces:
+      - text/csv
+      responses:
+        "200":
+          description: CSV file
+        "500":
+          description: Internal Server Error
+      security:
+      - BearerAuth: []
+      summary: Get researchers as CSV
       tags:
       - Researchers
   /v1/room-card/layout/location/{code}:
