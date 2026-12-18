@@ -1,7 +1,6 @@
 package publicationsservice
 
 import (
-	"encoding/csv"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,7 +9,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
@@ -322,19 +320,7 @@ func (h *PublicationsHandlers) GetPublicationsAsCsv() echo.HandlerFunc {
 			return echo.ErrInternalServerError
 		}
 
-		c.Response().Header().Set(echo.HeaderContentType, "text/csv")
-		// file name - will be publications-yyyy-mm-dd-hh-mm-ss.csv
-		fileName := "publications-" + time.Now().Format("2006-01-02-15-04-05") + ".csv"
-		c.Response().Header().Set(echo.HeaderContentDisposition, "attachment; filename="+fileName)
-
-		writer := csv.NewWriter(c.Response())
-		writer.UseCRLF = true
-		writer.Comma = ','
-
-		defer writer.Flush()
-		// write header based on System struct
-		// write header
-		writer.Write([]string{
+		header := []string{
 			"Media Type",
 			"Code",
 			"Experimental System",
@@ -385,8 +371,9 @@ func (h *PublicationsHandlers) GetPublicationsAsCsv() echo.HandlerFunc {
 			"Proceedings ISBN",
 			"Conference Date",
 			"Conference Place",
-			"Conference Scope"})
+			"Conference Scope"}
 
+		rows := make([][]string, 0, len(publications))
 		for _, item := range publications {
 
 			experimentalSystem := ""
@@ -527,7 +514,7 @@ func (h *PublicationsHandlers) GetPublicationsAsCsv() echo.HandlerFunc {
 			if item.ConferenceScopeCb != nil {
 				conferenceScope = item.ConferenceScopeCb.Name
 			}
-			writer.Write([]string{
+			rows = append(rows, []string{
 				item.MediaType,
 				item.Code,
 				experimentalSystem,
@@ -581,7 +568,7 @@ func (h *PublicationsHandlers) GetPublicationsAsCsv() echo.HandlerFunc {
 				conferenceScope})
 		}
 
-		return nil
+		return helpers.WriteCsvAttachment(c, "publications", header, rows)
 	}
 }
 
