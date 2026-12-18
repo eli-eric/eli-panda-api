@@ -1973,6 +1973,46 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/codebook/{codebookCode}/export": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Returns all values of the given codebook as CSV. CSV header: Name,Code,UID",
+                "produces": [
+                    "text/csv"
+                ],
+                "tags": [
+                    "Codebooks"
+                ],
+                "summary": "Export codebook as CSV",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Codebook code",
+                        "name": "codebookCode",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "CSV file"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    },
+                    "404": {
+                        "description": "Codebook not found"
+                    },
+                    "500": {
+                        "description": "Internal server error"
+                    }
+                }
+            }
+        },
         "/v1/codebook/{codebookCode}/tree": {
             "get": {
                 "security": [
@@ -2768,6 +2808,39 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/helpers.PaginationResult-models_Grant"
                         }
+                    },
+                    "500": {
+                        "description": "Internal Server Error"
+                    }
+                }
+            }
+        },
+        "/v1/grants/export": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "CSV header: Code,Name,Grant Group,UID",
+                "produces": [
+                    "text/csv"
+                ],
+                "tags": [
+                    "Grants"
+                ],
+                "summary": "Get grants as CSV",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "search",
+                        "name": "search",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "CSV file"
                     },
                     "500": {
                         "description": "Internal Server Error"
@@ -4306,6 +4379,39 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "Bad Request"
+                    },
+                    "500": {
+                        "description": "Internal Server Error"
+                    }
+                }
+            }
+        },
+        "/v1/researchers/export": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "CSV header: Last Name,First Name,Identification Number,ORCID,Scopus ID,ResearcherID,Citizenship,UID",
+                "produces": [
+                    "text/csv"
+                ],
+                "tags": [
+                    "Researchers"
+                ],
+                "summary": "Get researchers as CSV",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "search",
+                        "name": "search",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "CSV file"
                     },
                     "500": {
                         "description": "Internal Server Error"
