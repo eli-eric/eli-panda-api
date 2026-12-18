@@ -3,6 +3,8 @@ package helpers
 import (
 	"encoding/csv"
 	"net/http"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -42,14 +44,37 @@ func WriteCsvAttachment(c echo.Context, filePrefix string, header []string, rows
 	return writer.Error()
 }
 
+// CsvText wraps a value as an Excel text formula (="...") so Excel keeps it
+// verbatim, e.g. identifiers with leading zeros or long digit strings.
+func CsvText(value string) string {
+	return `="` + strings.ReplaceAll(value, `"`, `""`) + `"`
+}
+
+// forcedTextRe matches only cells produced by CsvText: a single string literal.
+var forcedTextRe = regexp.MustCompile(`^="(?:[^"]|"")*"$`)
+
 // neutralizeFormulas prefixes cells Excel would evaluate as formulas (CSV injection).
+// Forced-text cells (CsvText), plain numbers and a lone "-" are kept as they are.
 func neutralizeFormulas(row []string) []string {
 	safe := make([]string, len(row))
 	for i, cell := range row {
-		if cell != "" && strings.ContainsRune("=+-@\t\r", rune(cell[0])) {
+		if isFormulaLike(cell) {
 			cell = "'" + cell
 		}
 		safe[i] = cell
 	}
 	return safe
+}
+
+func isFormulaLike(cell string) bool {
+	if cell == "" || cell == "-" || !strings.ContainsRune("=+-@\t\r", rune(cell[0])) {
+		return false
+	}
+	if forcedTextRe.MatchString(cell) {
+		return false
+	}
+	if _, err := strconv.ParseFloat(cell, 64); err == nil {
+		return false
+	}
+	return true
 }

@@ -448,19 +448,19 @@ func (h *PublicationsHandlers) GetPublicationsAsCsv() echo.HandlerFunc {
 			}
 			wosNumber := ""
 			if item.WosNumber != nil {
-				wosNumber = "=\"" + *item.WosNumber + "\""
+				wosNumber = helpers.CsvText(*item.WosNumber)
 			}
 			issn := ""
 			if item.Issn != nil {
-				issn = "=\"" + *item.Issn + "\""
+				issn = helpers.CsvText(*item.Issn)
 			}
 			eIssn := ""
 			if item.EIssn != nil {
-				eIssn = "=\"" + *item.EIssn + "\""
+				eIssn = helpers.CsvText(*item.EIssn)
 			}
 			eidScopus := ""
 			if item.EidScopus != nil {
-				eidScopus = "=\"" + *item.EidScopus + "\""
+				eidScopus = helpers.CsvText(*item.EidScopus)
 			}
 			publishingCountry := ""
 			if item.PublishingCountry != nil {

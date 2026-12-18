@@ -111,7 +111,7 @@ func TestGetGrantsAsCsv(t *testing.T) {
 
 func TestGetPublicationsAsCsv_UsesSharedExcelFriendlyFormat(t *testing.T) {
 	svc := &fakeExportService{publications: []models.Publication{
-		{Uid: "p-1", Code: "P1", Title: "=HYPERLINK(\"x\")", EliPublication: "YES"},
+		{Uid: "p-1", Code: "P1", Title: "=HYPERLINK(\"x\")", EliPublication: "YES", WosNumber: strPtr("000123456789012")},
 	}}
 	h := &PublicationsHandlers{PublicationsService: svc}
 
@@ -124,4 +124,5 @@ func TestGetPublicationsAsCsv_UsesSharedExcelFriendlyFormat(t *testing.T) {
 	assert.Len(t, rows, 2)
 	assert.Contains(t, rows[1], "'=HYPERLINK(\"x\")")
 	assert.Contains(t, rows[1], "p-1")
+	assert.Contains(t, rows[1], `="000123456789012"`, "WoS number keeps Excel text wrapper (leading zeros)")
 }
