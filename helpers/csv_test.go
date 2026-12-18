@@ -16,14 +16,14 @@ func TestWriteCsvAttachment_NeutralizesSpreadsheetFormulas(t *testing.T) {
 	c := e.NewContext(httptest.NewRequest("GET", "/", nil), rec)
 
 	err := WriteCsvAttachment(c, "test", []string{"Name"}, [][]string{
-		{"=HYPERLINK(\"http://x\")"}, {"+1"}, {"-2"}, {"@SUM(A1)"}, {"plain"},
+		{"=HYPERLINK(\"http://x\")"}, {"+A1+B1"}, {"-2+3"}, {"@SUM(A1)"}, {"plain"},
 	})
 	assert.NoError(t, err)
 
 	rows, err := csv.NewReader(strings.NewReader(strings.TrimPrefix(rec.Body.String(), utf8BOM))).ReadAll()
 	assert.NoError(t, err)
 	assert.Equal(t, [][]string{
-		{"Name"}, {"'=HYPERLINK(\"http://x\")"}, {"'+1"}, {"'-2"}, {"'@SUM(A1)"}, {"plain"},
+		{"Name"}, {"'=HYPERLINK(\"http://x\")"}, {"'+A1+B1"}, {"'-2+3"}, {"'@SUM(A1)"}, {"plain"},
 	}, rows)
 }
 
