@@ -1,7 +1,6 @@
 package systemsService
 
 import (
-	"encoding/csv"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -1518,17 +1517,7 @@ func (h *SystemsHandlers) GetSystemAsCsv() echo.HandlerFunc {
 
 		if err == nil {
 
-			c.Response().Header().Set(echo.HeaderContentType, "text/csv")
-			c.Response().Header().Set(echo.HeaderContentDisposition, "attachment; filename=systems.csv")
-
-			writer := csv.NewWriter(c.Response())
-			writer.UseCRLF = true
-			writer.Comma = ','
-
-			defer writer.Flush()
-			// write header based on System struct
-			// write header
-			writer.Write([]string{
+			header := []string{
 				"Name",
 				"SystemType",
 				"SystemCode",
@@ -1551,8 +1540,9 @@ func (h *SystemsHandlers) GetSystemAsCsv() echo.HandlerFunc {
 				"SystemLevel",
 				"OrderNumber",
 				"OrderUid",
-				"UID"})
+				"UID"}
 
+			rows := make([][]string, 0, len(items.Data))
 			for _, item := range items.Data {
 				// construct parent path string
 				parentPath := ""
@@ -1638,7 +1628,7 @@ func (h *SystemsHandlers) GetSystemAsCsv() echo.HandlerFunc {
 				if item.Statistics != nil && item.Statistics.MinimalSpareParstCount != nil {
 					minimumSpareParts = strconv.FormatFloat(float64(*item.Statistics.MinimalSpareParstCount), 'f', -1, 32)
 				}
-				writer.Write([]string{
+				rows = append(rows, []string{
 					item.Name,
 					systemType,
 					systemCode,
@@ -1664,7 +1654,7 @@ func (h *SystemsHandlers) GetSystemAsCsv() echo.HandlerFunc {
 					item.UID})
 			}
 
-			return nil
+			return helpers.WriteCsvAttachment(c, "systems", header, rows)
 
 		} else {
 			log.Error().Msg(err.Error())

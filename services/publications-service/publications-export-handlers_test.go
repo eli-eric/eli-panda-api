@@ -18,11 +18,18 @@ import (
 // fakeExportService overrides only the list methods used by CSV exports.
 type fakeExportService struct {
 	IPublicationsService
+	publications     []models.Publication
 	researchers      []models.Researcher
 	grants           []models.Grant
 	lastSearch       string
 	lastFacilityCode string
 	lastPageSize     int
+}
+
+func (f *fakeExportService) GetPublications(searchText string, page, pageSize int, sorting *[]helpers.Sorting, filtering *[]helpers.ColumnFilter) ([]models.Publication, int64, error) {
+	f.lastSearch = searchText
+	f.lastPageSize = pageSize
+	return f.publications, int64(len(f.publications)), nil
 }
 
 func (f *fakeExportService) GetResearchers(searchText string, page, pageSize int, sorting *[]helpers.Sorting) ([]models.Researcher, int64, error) {
@@ -100,4 +107,22 @@ func TestGetGrantsAsCsv(t *testing.T) {
 	assert.Equal(t, []string{"GA22-1", "Laser, plasma", "GACR", "g-1"}, rows[1])
 	assert.Equal(t, []string{"X", "No group", "", "g-2"}, rows[2])
 	assert.Len(t, rows, 3)
+}
+
+func TestGetPublicationsAsCsv_UsesSharedExcelFriendlyFormat(t *testing.T) {
+	svc := &fakeExportService{publications: []models.Publication{
+		{Uid: "p-1", Code: "P1", Title: "=HYPERLINK(\"x\")", EliPublication: "YES", WosNumber: strPtr("000123456789012")},
+	}}
+	h := &PublicationsHandlers{PublicationsService: svc}
+
+	rec, rows := serveExport(t, h.GetPublicationsAsCsv(), "/v1/publications/export?search=abc")
+
+	assert.Equal(t, http.StatusOK, rec.Code)
+	assert.Contains(t, rec.Header().Get(echo.HeaderContentDisposition), "publications-")
+	assert.Equal(t, "abc", svc.lastSearch)
+	assert.Equal(t, "Media Type", rows[0][0])
+	assert.Len(t, rows, 2)
+	assert.Contains(t, rows[1], "'=HYPERLINK(\"x\")")
+	assert.Contains(t, rows[1], "p-1")
+	assert.Contains(t, rows[1], `="000123456789012"`, "WoS number keeps Excel text wrapper (leading zeros)")
 }
