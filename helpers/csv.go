@@ -3,6 +3,7 @@ package helpers
 import (
 	"encoding/csv"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/labstack/echo/v4"
@@ -31,9 +32,24 @@ func WriteCsvAttachment(c echo.Context, filePrefix string, header []string, rows
 	if err := writer.Write(header); err != nil {
 		return err
 	}
-	if err := writer.WriteAll(rows); err != nil {
-		return err
+	for _, row := range rows {
+		if err := writer.Write(neutralizeFormulas(row)); err != nil {
+			return err
+		}
 	}
+	writer.Flush()
 
 	return writer.Error()
+}
+
+// neutralizeFormulas prefixes cells Excel would evaluate as formulas (CSV injection).
+func neutralizeFormulas(row []string) []string {
+	safe := make([]string, len(row))
+	for i, cell := range row {
+		if cell != "" && strings.ContainsRune("=+-@\t\r", rune(cell[0])) {
+			cell = "'" + cell
+		}
+		safe[i] = cell
+	}
+	return safe
 }

@@ -69,7 +69,7 @@ func TestGetCodebookAsCsv_ExportsAllValues(t *testing.T) {
 	assert.Contains(t, rec.Header().Get(echo.HeaderContentDisposition), "user_experiment-")
 	assert.Equal(t, "USER_EXPERIMENT", svc.lastCode)
 	assert.Equal(t, "", svc.lastSearch)
-	assert.Equal(t, autocompleteMaxLimit, svc.lastLimit)
+	assert.Greater(t, svc.lastLimit, autocompleteMaxLimit, "export must not be capped by autocomplete limit")
 	assert.Equal(t, "B", svc.lastFacility)
 
 	rows, err := csv.NewReader(strings.NewReader(strings.TrimPrefix(rec.Body.String(), "\uFEFF"))).ReadAll()

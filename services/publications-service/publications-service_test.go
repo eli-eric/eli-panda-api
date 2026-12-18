@@ -862,6 +862,11 @@ func TestValidateRivWarnsWhenPublicationHasNoEliAuthors(t *testing.T) {
 	pubCode := "NO-ELI-" + uuid.New().String()[:8]
 	year := "1899"
 
+	t.Cleanup(func() {
+		_, _ = testsetup.TestSession.Run(`MATCH (p:Publication {uid: $uid}) DETACH DELETE p`, map[string]interface{}{"uid": pubUid})
+		_, _ = testsetup.TestSession.Run(`MATCH (h:History {objectUID: $uid}) DETACH DELETE h`, map[string]interface{}{"uid": pubUid})
+	})
+
 	_, err := service.CreatePublication(&models.Publication{
 		Uid:               pubUid,
 		Code:              pubCode,
@@ -870,10 +875,6 @@ func TestValidateRivWarnsWhenPublicationHasNoEliAuthors(t *testing.T) {
 		YearOfPublication: year,
 	}, "test-user")
 	assert.NoError(t, err)
-	t.Cleanup(func() {
-		_, _ = testsetup.TestSession.Run(`MATCH (p:Publication {uid: $uid}) DETACH DELETE p`, map[string]interface{}{"uid": pubUid})
-		_, _ = testsetup.TestSession.Run(`MATCH (h:History {objectUID: $uid}) DETACH DELETE h`, map[string]interface{}{"uid": pubUid})
-	})
 
 	result, err := service.ValidateRiv(year, "MSM")
 	assert.NoError(t, err)

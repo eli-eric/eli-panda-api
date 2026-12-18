@@ -112,7 +112,7 @@ func (h *CodebookHandlers) GetCodebookAsCsv() echo.HandlerFunc {
 		userUID := c.Get("userUID").(string)
 		roles := c.Get("userRoles").([]string)
 
-		codebookResponse, err := h.codebookService.GetCodebook(codebookCode, "", "", autocompleteMaxLimit, facilityCode, &[]helpers.Filter{}, userUID, roles)
+		codebookResponse, err := h.codebookService.GetCodebook(codebookCode, "", "", exportLimit, facilityCode, &[]helpers.Filter{}, userUID, roles)
 		if err != nil {
 			log.Error().Err(err).Str("codebookCode", codebookCode).Msg("Error exporting codebook")
 			switch err {
@@ -170,6 +170,9 @@ func (h *CodebookHandlers) GetCodebookTree() echo.HandlerFunc {
 
 const autocompleteMaxLimit int = 5000
 const autocompleteDefaultLimit int = 10
+
+// exportLimit fetches every value of a codebook for CSV export.
+const exportLimit int = 1_000_000
 
 // GetListOfCodebooks godoc
 // @Summary Get list of codebooks
