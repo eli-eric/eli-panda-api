@@ -43,6 +43,7 @@ type IPublicationsHandlers interface {
 	ValidateRiv() echo.HandlerFunc
 	// Researcher handlers
 	GetResearchers() echo.HandlerFunc
+	GetResearchersAsCsv() echo.HandlerFunc
 	GetResearcher() echo.HandlerFunc
 	CreateResearcher() echo.HandlerFunc
 	CreateResearchers() echo.HandlerFunc
@@ -50,6 +51,7 @@ type IPublicationsHandlers interface {
 	DeleteResearcher() echo.HandlerFunc
 	// Grant handlers
 	GetGrants() echo.HandlerFunc
+	GetGrantsAsCsv() echo.HandlerFunc
 	GetGrant() echo.HandlerFunc
 	CreateGrant() echo.HandlerFunc
 	UpdateGrant() echo.HandlerFunc
