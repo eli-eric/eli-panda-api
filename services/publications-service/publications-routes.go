@@ -28,6 +28,8 @@ func MapPublicationsRoutes(e *echo.Echo, h IPublicationsHandlers, jwtMiddleware 
 	// Researchers CRUD
 	e.GET("/v1/researchers", m.Authorization(h.GetResearchers(), shared.ROLE_PUBLICATIONS_VIEW), jwtMiddleware)
 
+	e.GET("/v1/researchers/export", m.Authorization(h.GetResearchersAsCsv(), shared.ROLE_PUBLICATIONS_VIEW), jwtMiddleware)
+
 	e.GET("/v1/researcher/:uid", m.Authorization(h.GetResearcher(), shared.ROLE_PUBLICATIONS_VIEW), jwtMiddleware)
 
 	e.POST("/v1/researcher", m.Authorization(h.CreateResearcher(), shared.ROLE_PUBLICATIONS_EDIT), jwtMiddleware)
@@ -40,6 +42,8 @@ func MapPublicationsRoutes(e *echo.Echo, h IPublicationsHandlers, jwtMiddleware 
 
 	// Grants CRUD
 	e.GET("/v1/grants", m.Authorization(h.GetGrants(), shared.ROLE_PUBLICATIONS_VIEW), jwtMiddleware)
+
+	e.GET("/v1/grants/export", m.Authorization(h.GetGrantsAsCsv(), shared.ROLE_PUBLICATIONS_VIEW), jwtMiddleware)
 
 	e.GET("/v1/grant/:uid", m.Authorization(h.GetGrant(), shared.ROLE_PUBLICATIONS_VIEW), jwtMiddleware)
 

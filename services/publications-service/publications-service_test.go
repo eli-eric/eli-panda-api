@@ -852,3 +852,62 @@ func TestUpdatePublicationRemoveGrants(t *testing.T) {
 	_ = testsetup.Exec(ctx, `MATCH (g:Grant {uid: $uid}) DETACH DELETE g`, map[string]interface{}{"uid": grantUid})
 	_ = testsetup.Exec(ctx, `MATCH (h:History {objectUID: $uid}) DETACH DELETE h`, map[string]interface{}{"uid": pubUid})
 }
+
+// ==================== Optional ELI authors ====================
+
+func TestCreatePublicationWithoutEliAuthors(t *testing.T) {
+	service := NewPublicationsService(&testsetup.TestDriver, "", "")
+	pubUid := "test-pub-without-eli-authors-" + uuid.New().String()
+	t.Cleanup(func() {
+		_, _ = testsetup.TestSession.Run(`MATCH (p:Publication {uid: $uid}) DETACH DELETE p`, map[string]interface{}{"uid": pubUid})
+		_, _ = testsetup.TestSession.Run(`MATCH (h:History {objectUID: $uid}) DETACH DELETE h`, map[string]interface{}{"uid": pubUid})
+	})
+
+	_, err := service.CreatePublication(&models.Publication{
+		Uid:             pubUid,
+		Title:           "User publication",
+		EliPublication:  "NO",
+		EliAuthorsCount: 0,
+		EliResearchers:  []models.ResearcherRef{},
+	}, "test-user")
+	assert.NoError(t, err)
+
+	stored, err := service.GetPublicationByUid(pubUid)
+	assert.NoError(t, err)
+	assert.Equal(t, 0, stored.EliAuthorsCount)
+	assert.Empty(t, stored.EliResearchers)
+}
+
+// ==================== RIV validation ====================
+
+func TestValidateRivWarnsWhenPublicationHasNoEliAuthors(t *testing.T) {
+	service := NewPublicationsService(&testsetup.TestDriver, "", "")
+	pubUid := "test-pub-no-eli-authors-" + uuid.New().String()
+	pubCode := "NO-ELI-" + uuid.New().String()[:8]
+	year := "1899"
+
+	t.Cleanup(func() {
+		_, _ = testsetup.TestSession.Run(`MATCH (p:Publication {uid: $uid}) DETACH DELETE p`, map[string]interface{}{"uid": pubUid})
+		_, _ = testsetup.TestSession.Run(`MATCH (h:History {objectUID: $uid}) DETACH DELETE h`, map[string]interface{}{"uid": pubUid})
+	})
+
+	_, err := service.CreatePublication(&models.Publication{
+		Uid:               pubUid,
+		Code:              pubCode,
+		Title:             "User publication without ELI authors",
+		EliPublication:    "NO",
+		YearOfPublication: year,
+	}, "test-user")
+	assert.NoError(t, err)
+
+	result, err := service.ValidateRiv(year, "MSM")
+	assert.NoError(t, err)
+
+	messages := []string{}
+	for _, w := range result.Warnings {
+		if w.PublicationCode == pubCode {
+			messages = append(messages, w.Message)
+		}
+	}
+	assert.Contains(t, messages, "no ELI authors")
+}

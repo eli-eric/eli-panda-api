@@ -366,6 +366,9 @@ func (svc *PublicationsService) buildRivData(year string, provider string) ([]ri
 		}
 
 		// Researcher validation
+		if len(agg.researchers) == 0 {
+			warnings = append(warnings, models.RivValidationWarning{PublicationCode: code, Message: "no ELI authors"})
+		}
 		for _, res := range agg.researchers {
 			if res.IdentificationNumber == "" {
 				warnings = append(warnings, models.RivValidationWarning{
