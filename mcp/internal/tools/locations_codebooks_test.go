@@ -13,25 +13,31 @@ import (
 )
 
 func TestZonesList(t *testing.T) {
-	s, _, _ := newSystems(t, map[string]fakeAnswer{
-		"/v1/zones": {200, `{"totalCount": 3, "data": [
+	s, fake, _ := newSystems(t, map[string]fakeAnswer{
+		"/v1/zones": {200, `{"totalCount": 62, "data": [
 			{"uid": "z-1", "name": "L3 laser", "code": "03", "notes": "", "defaultParentSystem": {"uid": "s-3", "name": "03 - L3 laser"}},
-			{"uid": "z-2", "name": "L3 compressor", "code": "03.1", "parentZone": {"uid": "z-1", "name": "L3 laser"}},
-			{"uid": "z-3", "name": "E1 experiments", "code": "06"}
+			{"uid": "z-2", "name": "L3 compressor", "code": "03.1", "parentZone": {"uid": "z-1", "name": "L3 laser", "code": "03"}}
 		]}`},
 	}, "")
 	l := locations(s)
 
-	_, out, err := l.zones(signedIn(), nil, zonesListInput{Search: "l3"})
+	res, out, err := l.zones(signedIn(), nil, zonesListInput{Search: " l3 ", Page: 2})
 	require.NoError(t, err)
 
-	assert.Equal(t, 2, out.Total)
+	assert.Equal(t, 62, out.Total, "the API's total, not the length of the page")
+	assert.Equal(t, 50, out.PageSize, "default page size")
+	assert.Equal(t, 0, out.NextPage, "page 2 of 50 covers 62")
 	assert.Equal(t, zone{UID: "z-1", Name: "L3 laser", Code: "03", SystemTree: &ref{UID: "s-3", Name: "03 - L3 laser"}}, out.Zones[0])
-	assert.Equal(t, &ref{UID: "z-1", Name: "L3 laser"}, out.Zones[1].ParentZone)
+	assert.Equal(t, &ref{UID: "z-1", Name: "L3 laser", Code: "03"}, out.Zones[1].ParentZone)
+	assert.Equal(t, "Found 62 zones. Showing 51–52.", summaryOf(t, res, out))
 
-	_, byCode, err := l.zones(signedIn(), nil, zonesListInput{Search: "06"})
+	assert.Equal(t, "l3", fake.lastQuery().Get("search"), "the API searches")
+	assert.JSONEq(t, `{"page": 2, "pageSize": 50}`, fake.lastQuery().Get("pagination"))
+
+	_, first, err := l.zones(signedIn(), nil, zonesListInput{PageSize: 1000})
 	require.NoError(t, err)
-	assert.Equal(t, "E1 experiments", byCode.Zones[0].Name, "search matches codes too")
+	assert.Equal(t, 100, first.PageSize, "page size is capped at 100")
+	assert.Zero(t, first.NextPage, "62 zones fit on one page of 100")
 }
 
 func TestRoomCardGet(t *testing.T) {
@@ -43,12 +49,14 @@ func TestRoomCardGet(t *testing.T) {
 	}, "")
 	l := locations(s)
 
-	_, out, err := l.roomCard(signedIn(), nil, roomCardInput{LocationCode: " LB.1.40 "})
+	res, out, err := l.roomCard(signedIn(), nil, roomCardInput{LocationCode: " LB.1.40 "})
 	require.NoError(t, err)
 	assert.Equal(t, roomCardOutput{
 		LocationCode: "LB.1.40", LocationName: "LB.1.40 - clean room", Name: "Clean room LB.1.40",
 		Status: "OK", OperationalState: "In operation", PurityClass: "ISO 7",
 	}, out)
+	assert.Equal(t, "Room card of LB.1.40 (Clean room LB.1.40): status OK, operational state In operation, purity class ISO 7.",
+		summaryOf(t, res, out))
 
 	_, _, err = l.roomCard(signedIn(), nil, roomCardInput{LocationCode: "X.9.99"})
 	assert.ErrorContains(t, err, `no room card for location "X.9.99"`)
@@ -65,17 +73,25 @@ func TestCodebookValues(t *testing.T) {
 			{"uid": "t-2", "name": "Optics > Mirror"},
 			{"uid": "t-3", "name": "Active vacuum devices > Pirani vacuum gauge"}
 		]}`},
-		"/v1/codebook/LOCATION": {200, `{"data": [{"uid": "", "name": "A.00.01 - main entrance hall - Atrium"}]}`},
+		"/v1/codebook/LOCATION": {200, `{"metadata": {"type": "AUTOCOMPLETE"}, "data": [{"uid": "", "name": "A.00.01 - main entrance hall - Atrium"}]}`},
+		// A large codebook: the API searches, ignoring diacritics.
+		"/v1/codebook/TEAM": {200, `{"metadata": {"code": "TEAM", "type": "AUTOCOMPLETE"}, "data": [{"uid": "tm-1", "name": "Tým čerpadel"}]}`},
 	}, "")
-	s.Codebooks = []string{"LOCATION", "SYSTEM_TYPE"}
+	s.Codebooks = []string{"LOCATION", "SYSTEM_TYPE", "TEAM"}
 	c := codebooks(s)
 
-	_, out, err := c.values(signedIn(), nil, codebookValuesInput{Codebook: "SYSTEM_TYPE", Search: "VACUUM", Limit: 1})
+	res, out, err := c.values(signedIn(), nil, codebookValuesInput{Codebook: "SYSTEM_TYPE", Search: "VACUUM", Limit: 1})
 	require.NoError(t, err)
 	assert.Equal(t, 2, out.Total, "filtered here because the API ignores search for small codebooks")
 	assert.Equal(t, []codebookValue{{UID: "t-1", Name: "Active vacuum devices > Turbomolecular pump"}}, out.Values)
 	assert.True(t, out.Truncated)
 	assert.Equal(t, "VACUUM", fake.lastQuery().Get("searchText"), "the search still goes to the API for large codebooks")
+	assert.Equal(t, `SYSTEM_TYPE has 2 values matching "VACUUM". Showing the first 1 of 2. Narrow the search or raise the limit (up to 500).`,
+		summaryOf(t, res, out))
+
+	_, team, err := c.values(signedIn(), nil, codebookValuesInput{Codebook: "TEAM", Search: "cerpadel"})
+	require.NoError(t, err)
+	assert.Equal(t, []codebookValue{{UID: "tm-1", Name: "Tým čerpadel"}}, team.Values, "the API's matches are kept")
 
 	_, loc, err := c.values(signedIn(), nil, codebookValuesInput{Codebook: "LOCATION"})
 	require.NoError(t, err)
@@ -141,4 +157,20 @@ func TestCatalog_AllToolsRegister(t *testing.T) {
 		"systems_search", "system_get", "system_children", "system_history", "system_relationships", "system_spare_parts",
 		"zones_list", "room_card_get", "codebook_values",
 	}, names)
+}
+
+func TestCodebookValues_APICap(t *testing.T) {
+	values := make([]string, 500)
+	for i := range values {
+		values[i] = fmt.Sprintf(`{"uid": "l-%d", "name": "Room %d"}`, i, i)
+	}
+	s, _, _ := newSystems(t, map[string]fakeAnswer{
+		"/v1/codebook/LOCATION": {200, `{"metadata": {"type": "AUTOCOMPLETE"}, "data": [` + strings.Join(values, ",") + `]}`},
+	}, "")
+	s.Codebooks = []string{"LOCATION"}
+
+	res, out, err := codebooks(s).values(signedIn(), nil, codebookValuesInput{Codebook: "LOCATION", Limit: 500})
+	require.NoError(t, err)
+	assert.True(t, out.Truncated)
+	assert.Equal(t, "LOCATION has at least 500 values. Narrow the search to see others.", summaryOf(t, res, out))
 }

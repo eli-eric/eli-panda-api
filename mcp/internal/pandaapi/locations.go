@@ -2,6 +2,7 @@ package pandaapi
 
 import (
 	"context"
+	"encoding/json"
 	"net/url"
 	"strconv"
 )
@@ -16,13 +17,28 @@ type Zone struct {
 	DefaultParentSystem *Ref   `json:"defaultParentSystem"`
 }
 
-// ListZones returns all zones of the user's facility.
-func (c *Client) ListZones(ctx context.Context, token string) ([]Zone, error) {
-	var page struct {
-		Data []Zone `json:"data"`
+// ZonesPage is one page of zones.
+type ZonesPage struct {
+	Zones      []Zone `json:"data"`
+	TotalCount int    `json:"totalCount"`
+}
+
+// ListZones returns one page of the zones of the user's facility, ordered by
+// code within their parent zone. A non-empty search keeps zones whose name
+// or code, or their parent zone's, contains it, ignoring case. Without a
+// page size the API answers 50 zones.
+func (c *Client) ListZones(ctx context.Context, token, search string, page, pageSize int) (ZonesPage, error) {
+	pagination, err := json.Marshal(map[string]int{"page": page, "pageSize": pageSize})
+	if err != nil {
+		return ZonesPage{}, err
 	}
-	err := c.getJSON(ctx, "/v1/zones", nil, token, &page)
-	return page.Data, err
+	query := url.Values{"pagination": {string(pagination)}}
+	if search != "" {
+		query.Set("search", search)
+	}
+	var zones ZonesPage
+	err = c.getJSON(ctx, "/v1/zones", query, token, &zones)
+	return zones, err
 }
 
 // Place is a codebook value with a code, such as a location.
@@ -55,16 +71,28 @@ type CodebookValue struct {
 	Name string `json:"name"`
 }
 
-// GetCodebook returns the values of a codebook. The API uses search and
-// limit only for large ("autocomplete") codebooks; small ones come whole.
-func (c *Client) GetCodebook(ctx context.Context, token, code, search string, limit int) ([]CodebookValue, error) {
+// Codebook holds values of a codebook.
+type Codebook struct {
+	// Searched means the API applied the search itself: it does so for
+	// large ("autocomplete") codebooks, some ignoring case, diacritics and
+	// punctuation. Other codebooks come whole.
+	Searched bool
+	Values   []CodebookValue
+}
+
+// GetCodebook returns the values of a codebook, at most limit of them for a
+// searched codebook.
+func (c *Client) GetCodebook(ctx context.Context, token, code, search string, limit int) (Codebook, error) {
 	query := url.Values{"limit": {strconv.Itoa(limit)}}
 	if search != "" {
 		query.Set("searchText", search)
 	}
 	var result struct {
+		Metadata struct {
+			Type string `json:"type"`
+		} `json:"metadata"`
 		Data []CodebookValue `json:"data"`
 	}
 	err := c.getJSON(ctx, "/v1/codebook/"+url.PathEscape(code), query, token, &result)
-	return result.Data, err
+	return Codebook{Searched: result.Metadata.Type == "AUTOCOMPLETE", Values: result.Data}, err
 }
