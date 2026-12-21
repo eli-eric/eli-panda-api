@@ -152,6 +152,8 @@ func TestLocalAuthServerMetadata(t *testing.T) {
 		assert.Equal(t, "https://login.microsoftonline.com/"+testTenant+"/oauth2/v2.0/authorize", meta["authorization_endpoint"], path)
 		assert.Equal(t, "https://login.microsoftonline.com/"+testTenant+"/oauth2/v2.0/token", meta["token_endpoint"], path)
 		assert.Equal(t, []any{"S256"}, meta["code_challenge_methods_supported"], path)
+		assert.Equal(t, []any{testAppIDURI + "/panda.read", "offline_access"}, meta["scopes_supported"], path)
+		assert.NotContains(t, meta, "authorization_response_iss_parameter_supported", path)
 	}
 }
 

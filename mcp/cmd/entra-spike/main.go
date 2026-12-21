@@ -206,7 +206,10 @@ func authServerMetadata(cfg config, scope string) http.Handler {
 		"grant_types_supported":                 []string{"authorization_code", "refresh_token"},
 		"code_challenge_methods_supported":      []string{"S256"},
 		"token_endpoint_auth_methods_supported": []string{"client_secret_post", "client_secret_basic", "none"},
-		"scopes_supported":                      []string{scope, "offline_access", "openid", "profile", "email"},
+		// No openid/profile/email: ChatGPT requests every OpenID scope listed
+		// here, and the spike needs no ID token. offline_access makes Claude
+		// and ChatGPT ask for a refresh token.
+		"scopes_supported": []string{scope, "offline_access"},
 	})
 	if err != nil {
 		panic(err) // static content

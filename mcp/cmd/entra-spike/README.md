@@ -101,7 +101,16 @@ removes `/etc/nginx/conf.d/panda-mcp-dev.conf`, reloads nginx and runs
   with admin consent or user consent allowed.
   - Claude (web, Desktop and mobile apps): `https://claude.ai/api/mcp/auth_callback`.
     Claude Code uses a loopback redirect instead; this spike doesn't cover it.
-  - ChatGPT: `https://chatgpt.com/connector_platform_oauth_redirect`.
+  - ChatGPT: the callback URL its setup screen shows,
+    `https://chatgpt.com/connector/oauth/<callback id>`. ChatGPT uses the
+    fixed `https://chatgpt.com/connector_platform_oauth_redirect` only for
+    authorization servers that return `iss` in the authorization response
+    (RFC 9207), which Entra doesn't. So: create the connector first, then
+    register its callback URL.
+- Both client apps also need Microsoft Graph delegated permission
+  `offline_access` with admin consent. Claude and ChatGPT ask for it, to get
+  refresh tokens. Without admin consent, members get a consent prompt, or an
+  "approval required" error if user consent is off.
 
 ## Claude in an organization (Team, Enterprise)
 
@@ -136,9 +145,8 @@ For each client (Claude, ChatGPT), add a custom connector with URL
 its Entra app in the connector's OAuth settings. Sign in, then ask it to run
 `whoami`.
 
-1. Claude: `SPIKE_AS_METADATA=local` (see above). ChatGPT: try `entra`
-   first. If the client refuses before the Microsoft sign-in page appears,
-   look at the log for which paths it probed and switch to `local`.
+1. `SPIKE_AS_METADATA=local`: Claude and ChatGPT both require
+   `code_challenge_methods_supported`, which Entra's metadata lacks.
 2. On the Microsoft sign-in page, copy the authorize URL from the address bar
    and note `scope`, `resource`, `redirect_uri`, `code_challenge_method` and
    `prompt`.
