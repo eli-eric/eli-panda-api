@@ -859,8 +859,9 @@ func TestCreatePublicationWithoutEliAuthors(t *testing.T) {
 	service := NewPublicationsService(&testsetup.TestDriver, "", "")
 	pubUid := "test-pub-without-eli-authors-" + uuid.New().String()
 	t.Cleanup(func() {
-		_, _ = testsetup.TestSession.Run(`MATCH (p:Publication {uid: $uid}) DETACH DELETE p`, map[string]interface{}{"uid": pubUid})
-		_, _ = testsetup.TestSession.Run(`MATCH (h:History {objectUID: $uid}) DETACH DELETE h`, map[string]interface{}{"uid": pubUid})
+		ctx := context.Background()
+		_ = testsetup.Exec(ctx, `MATCH (p:Publication {uid: $uid}) DETACH DELETE p`, map[string]interface{}{"uid": pubUid})
+		_ = testsetup.Exec(ctx, `MATCH (h:History {objectUID: $uid}) DETACH DELETE h`, map[string]interface{}{"uid": pubUid})
 	})
 
 	_, err := service.CreatePublication(&models.Publication{
@@ -887,8 +888,9 @@ func TestValidateRivWarnsWhenPublicationHasNoEliAuthors(t *testing.T) {
 	year := "1899"
 
 	t.Cleanup(func() {
-		_, _ = testsetup.TestSession.Run(`MATCH (p:Publication {uid: $uid}) DETACH DELETE p`, map[string]interface{}{"uid": pubUid})
-		_, _ = testsetup.TestSession.Run(`MATCH (h:History {objectUID: $uid}) DETACH DELETE h`, map[string]interface{}{"uid": pubUid})
+		ctx := context.Background()
+		_ = testsetup.Exec(ctx, `MATCH (p:Publication {uid: $uid}) DETACH DELETE p`, map[string]interface{}{"uid": pubUid})
+		_ = testsetup.Exec(ctx, `MATCH (h:History {objectUID: $uid}) DETACH DELETE h`, map[string]interface{}{"uid": pubUid})
 	})
 
 	_, err := service.CreatePublication(&models.Publication{
