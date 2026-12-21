@@ -5,23 +5,25 @@
 package systemsService
 
 import (
+	"context"
 	"testing"
 
 	"panda/apigateway/helpers"
 
-	"github.com/neo4j/neo4j-go-driver/v4/neo4j"
+	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-func nodeExists(t *testing.T, driver neo4j.Driver, label, uid string) bool {
+func nodeExists(t *testing.T, driver neo4j.DriverWithContext, label, uid string) bool {
+	ctx := context.Background()
 	t.Helper()
-	session := driver.NewSession(neo4j.SessionConfig{AccessMode: neo4j.AccessModeRead})
-	defer session.Close()
-	res, err := session.Run(`MATCH (n) WHERE $label IN labels(n) AND n.uid = $uid RETURN count(n) AS c`,
+	session := driver.NewSession(ctx, neo4j.SessionConfig{AccessMode: neo4j.AccessModeRead})
+	defer session.Close(ctx)
+	res, err := session.Run(ctx, `MATCH (n) WHERE $label IN labels(n) AND n.uid = $uid RETURN count(n) AS c`,
 		map[string]interface{}{"label": label, "uid": uid})
 	require.NoError(t, err)
-	rec, err := res.Single()
+	rec, err := res.Single(ctx)
 	require.NoError(t, err)
 	c, _ := rec.Get("c")
 	return c.(int64) > 0

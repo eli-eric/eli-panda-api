@@ -2,6 +2,7 @@ package cronservice
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/neo4j/neo4j-go-driver/v4/neo4j"
+	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 	"github.com/robfig/cron/v3"
 	"github.com/rs/zerolog/log"
 )
@@ -33,7 +34,7 @@ var employeesSyncLock sync.Mutex
 var okBaseClient = &http.Client{Timeout: 60 * time.Second}
 
 type CronService struct {
-	neo4jDriver *neo4j.Driver
+	neo4jDriver *neo4j.DriverWithContext
 	scheduler   *cron.Cron
 	jwtSecret   string
 	settings    *config.Config
@@ -46,7 +47,7 @@ type ICronService interface {
 	SyncEmployees() (result models.SyncEmployeesResult, err error)
 }
 
-func NewCronService(settings *config.Config, driver *neo4j.Driver) ICronService {
+func NewCronService(settings *config.Config, driver *neo4j.DriverWithContext) ICronService {
 
 	// Schedule a job for Sync eli-bm employees
 	c := createScheduler(driver, settings)
@@ -57,7 +58,7 @@ func NewCronService(settings *config.Config, driver *neo4j.Driver) ICronService 
 	return &CronService{neo4jDriver: driver, jwtSecret: settings.JwtSecret, scheduler: c, settings: settings}
 }
 
-func createScheduler(driver *neo4j.Driver, settings *config.Config) *cron.Cron {
+func createScheduler(driver *neo4j.DriverWithContext, settings *config.Config) *cron.Cron {
 	c := cron.New()
 	if c == nil {
 		return nil
@@ -104,9 +105,10 @@ func (svc *CronService) LogCronJobEnd(uid, jobStatus, jobMessage string) (err er
 	return logCronJobEnd(svc.neo4jDriver, uid, jobStatus, jobMessage)
 }
 
-func logCronJobStart(neo4jDriver *neo4j.Driver, job *models.CronJob) (uid string, err error) {
+func logCronJobStart(neo4jDriver *neo4j.DriverWithContext, job *models.CronJob) (uid string, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*neo4jDriver)
-	defer session.Close()
+	defer session.Close(ctx)
 
 	query := LogCronJobStartQuery(job.JobUID, job.JobType, job.JobName)
 	uid, err = helpers.WriteNeo4jAndReturnSingleValue[string](session, query)
@@ -114,9 +116,10 @@ func logCronJobStart(neo4jDriver *neo4j.Driver, job *models.CronJob) (uid string
 	return uid, err
 }
 
-func logCronJobEnd(neo4jDriver *neo4j.Driver, uid, jobStatus, jobMessage string) (err error) {
+func logCronJobEnd(neo4jDriver *neo4j.DriverWithContext, uid, jobStatus, jobMessage string) (err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*neo4jDriver)
-	defer session.Close()
+	defer session.Close(ctx)
 
 	query := LogCronJobEndQuery(uid, jobStatus, jobMessage)
 	_, err = helpers.WriteNeo4jAndReturnSingleValue[string](session, query)
@@ -125,8 +128,9 @@ func logCronJobEnd(neo4jDriver *neo4j.Driver, uid, jobStatus, jobMessage string)
 }
 
 func (svc *CronService) GetCronJobHistory() (cronJobHistory []models.CronJobHistory, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
-	defer session.Close()
+	defer session.Close(ctx)
 
 	query := GetCronJobHistoryQuery()
 	cronJobHistory, err = helpers.GetNeo4jArrayOfNodes[models.CronJobHistory](session, query)
@@ -141,7 +145,7 @@ func (svc *CronService) SyncEmployees() (result models.SyncEmployeesResult, err 
 }
 
 // RunEmployeesSync runs the HR sync guarded against overlapping runs and records it in the cron job history
-func RunEmployeesSync(neo4jDriver *neo4j.Driver, settings *config.Config, trigger string) (result models.SyncEmployeesResult, err error) {
+func RunEmployeesSync(neo4jDriver *neo4j.DriverWithContext, settings *config.Config, trigger string) (result models.SyncEmployeesResult, err error) {
 	if !employeesSyncLock.TryLock() {
 		return result, ErrEmployeesSyncRunning
 	}
@@ -187,7 +191,8 @@ func employeesSyncJobOutcome(result models.SyncEmployeesResult, err error) (jobS
 
 // SyncEliBeamlinesEmployees fetches employees from HR (OKBase) and merges them into the database.
 // err is set when the employees could not be fetched at all, rowErrs holds per-employee write failures.
-func SyncEliBeamlinesEmployees(neo4jDriver *neo4j.Driver, settings *config.Config) (succesCount int, rowErrs []error, err error) {
+func SyncEliBeamlinesEmployees(neo4jDriver *neo4j.DriverWithContext, settings *config.Config) (succesCount int, rowErrs []error, err error) {
+	ctx := context.Background()
 	url := settings.ApiIntegrationBeamlinesOKBaseUrl
 	apiKey := settings.ApiIntegrationBeamlinesOKBaseApiKey
 
@@ -197,7 +202,7 @@ func SyncEliBeamlinesEmployees(neo4jDriver *neo4j.Driver, settings *config.Confi
 	}
 
 	session, _ := helpers.NewNeo4jSession(*neo4jDriver)
-	defer session.Close()
+	defer session.Close(ctx)
 
 	for _, employee := range employees.Rows {
 		// an Employee without a number cannot be matched on the next run, it would only pile up
@@ -220,7 +225,7 @@ func SyncEliBeamlinesEmployees(neo4jDriver *neo4j.Driver, settings *config.Confi
 
 // syncEmployee merges one employee; duplicated Employee nodes (no unique constraint on employeeNumber)
 // are left untouched and reported, so they are not updated and linked to the same User again
-func syncEmployee(session neo4j.Session, employee models.SyncEliBeamlinesEmployee) error {
+func syncEmployee(session neo4j.SessionWithContext, employee models.SyncEliBeamlinesEmployee) error {
 	count, err := helpers.GetNeo4jSingleRecordSingleValue[int64](session, CountEmployeesByNumberQuery(employee.OSOBNI_CISLO))
 	if err != nil {
 		return err
@@ -268,10 +273,11 @@ func GetEmployeesFromApi(url, apiKey string) (data models.SyncEliBeamlinesEmploy
 	return data, nil
 }
 
-func SetAllSystemTypes(neo4jDriver *neo4j.Driver, settings *config.Config) (err error) {
+func SetAllSystemTypes(neo4jDriver *neo4j.DriverWithContext, settings *config.Config) (err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*neo4jDriver)
-	defer session.Close()
+	defer session.Close(ctx)
 
 	err = helpers.WriteNeo4jAndReturnNothing(session, SetSystemTypesQuery())
 

@@ -1,6 +1,7 @@
 package systemsService
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"panda/apigateway/helpers"
@@ -14,8 +15,9 @@ import (
 // HAS_SUBSYSTEM chain and returns whether userUID may edit systemUID plus the responsible users.
 // A non-existent/deleted system yields helpers.ERR_NO_ROWS (callers decide 404 vs. pass-through).
 func (svc *SystemsService) CanEditSystem(systemUID, userUID string) (models.CanEditSystemResult, error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
-	defer session.Close()
+	defer session.Close(ctx)
 	return helpers.GetNeo4jSingleRecordAndMapToStruct[models.CanEditSystemResult](session, CanEditSystemQuery(systemUID, userUID))
 }
 
