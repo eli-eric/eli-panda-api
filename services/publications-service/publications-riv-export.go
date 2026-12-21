@@ -1,6 +1,7 @@
 package publicationsservice
 
 import (
+	"context"
 	"encoding/xml"
 	"fmt"
 	"regexp"
@@ -147,7 +148,9 @@ func (svc *PublicationsService) ValidateRiv(year string, provider string) (model
 
 // buildRivData fetches publications for the year and provider, aggregates flat rows, and validates.
 func (svc *PublicationsService) buildRivData(year string, provider string) ([]rivAggregatedPublication, []models.RivValidationWarning, error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := helpers.DatabaseQuery{
 		Query: `

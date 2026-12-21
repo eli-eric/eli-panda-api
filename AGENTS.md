@@ -37,7 +37,9 @@ intentionally a no-op); tests must not leave durable state or must clean up them
 
 ## Architecture
 
-REST API gateway for the PANDA database (Go 1.22 + Echo + Neo4j community edition).
+REST API gateway for the PANDA database (Go 1.22 + Echo + Neo4j 5.26 community edition,
+neo4j-go-driver v5). Cypher must be valid on Neo4j 5: in a projection that aggregates, every
+non-aggregated expression must be a grouping key (put aggregations in a preceding `WITH`).
 Vertical-slice service layout designed to allow future microservices extraction.
 
 ### Boot flow (`server.go`)
@@ -138,7 +140,12 @@ Swagger UI (local): `http://localhost:50000/swagger/index.html`
 
 - Files in `db/neo4j/migrations/` named `<timestamp>_<name>.{up,down}.cypher`.
 - New migration: `db/neo4j/create-new-migration.sh <name>` (creates the up/down pair).
-- Manual up/down: `db/neo4j/migrate-up.sh` / `migrate-down.sh`.
+- Manual up/down: `db/neo4j/migrate-up.sh` / `migrate-down.sh`. These use the `migrate/migrate`
+  CLI and its upstream Neo4j driver, which cannot initialise a fresh Neo4j 5 database; the API
+  itself applies migrations through `db/neo4jmigrate` (golang-migrate driver on neo4j-go-driver v5,
+  same `SchemaMigration` nodes).
+- Local real data: `db/neo4j/restore-dump-local.sh <dump>` loads a server dump into
+  `db/neo4j/dev-instance-v5/` and migrates the store to the Neo4j 5 format.
 - Multi-statement Cypher is supported.
 - **Do not** put leading `//` comments at the very top of migration files — the
   `golang-migrate` Neo4j driver mis-parses them. Inline `//` comments inside a statement
