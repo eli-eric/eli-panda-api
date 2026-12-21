@@ -91,14 +91,14 @@ func TestGetSystemsHierarchyEdgesQuery_IncludesStandaloneRoots(t *testing.T) {
 	assert.Equal(t, "uid", query.ReturnAlias)
 	assert.Contains(t, query.Query, "OR NOT EXISTS {")
 	assert.Contains(t, query.Query, "MATCH (:System)-[:HAS_SUBSYSTEM]->(n)")
-	assert.Contains(t, query.Query, "WHERE (n)-[:HAS_SUBSYSTEM]->() OR NOT hasAnyParent")
+	assert.Contains(t, query.Query, "WHERE "+isTreeNodeCypher("n")+" OR NOT hasAnyParent")
 }
 
 func TestGetSystemsHierarchyEdgesQuery_StillLimitsChildrenToParents(t *testing.T) {
 	query := GetSystemsHierarchyEdgesQuery("B")
 
 	assert.Contains(t, query.Query, "OPTIONAL MATCH (p:System)-[:HAS_SUBSYSTEM]->(n)")
-	assert.Contains(t, query.Query, "AND (p)-[:HAS_SUBSYSTEM]->()")
+	assert.Contains(t, query.Query, "AND "+isTreeNodeCypher("p"))
 	assert.Contains(t, query.Query, "CASE WHEN hasAnyParent THEN p.uid ELSE null END as parentUid")
 	assert.NotContains(t, query.Query, "RETURN path")
 }
