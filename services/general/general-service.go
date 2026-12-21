@@ -1,15 +1,16 @@
 package general
 
 import (
+	"context"
 	"panda/apigateway/helpers"
 	"panda/apigateway/services/general/models"
 
-	"github.com/neo4j/neo4j-go-driver/v4/neo4j"
+	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 	"github.com/rs/zerolog/log"
 )
 
 type GeneralService struct {
-	neo4jDriver *neo4j.Driver
+	neo4jDriver *neo4j.DriverWithContext
 }
 
 type IGeneralService interface {
@@ -19,13 +20,15 @@ type IGeneralService interface {
 	GlobalSearch(searchText string, page int, pageSize int) (result models.GlobalSearchResponse, err error)
 }
 
-func NewGeneralService(driver *neo4j.Driver) IGeneralService {
+func NewGeneralService(driver *neo4j.DriverWithContext) IGeneralService {
 	return &GeneralService{neo4jDriver: driver}
 }
 
 func (svc *GeneralService) GetGraphNodesByUid(uid string) (result []models.GraphNode, err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := GetGraphNodesByUidQuery(uid)
 	result, err = helpers.GetNeo4jArrayOfNodes[models.GraphNode](session, query)
@@ -36,8 +39,10 @@ func (svc *GeneralService) GetGraphNodesByUid(uid string) (result []models.Graph
 }
 
 func (svc *GeneralService) GetGraphLinksByUid(uid string) (result []models.GraphLink, err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := GetGraphLinksByUidQuery(uid)
 	result, err = helpers.GetNeo4jArrayOfNodes[models.GraphLink](session, query)
@@ -48,8 +53,10 @@ func (svc *GeneralService) GetGraphLinksByUid(uid string) (result []models.Graph
 }
 
 func (svc *GeneralService) GetUUID() (uuid string, err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := GetUUIDQuery()
 	uuid, err = helpers.GetNeo4jSingleRecordSingleValue[string](session, query)
@@ -58,8 +65,10 @@ func (svc *GeneralService) GetUUID() (uuid string, err error) {
 }
 
 func (svc *GeneralService) GlobalSearch(searchText string, page int, pageSize int) (result models.GlobalSearchResponse, err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	// Calculate skip value for pagination
 	skip := (page - 1) * pageSize

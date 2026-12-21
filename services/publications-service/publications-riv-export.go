@@ -1,6 +1,7 @@
 package publicationsservice
 
 import (
+	"context"
 	"encoding/xml"
 	"fmt"
 	"regexp"
@@ -147,7 +148,9 @@ func (svc *PublicationsService) ValidateRiv(year string, provider string) (model
 
 // buildRivData fetches publications for the year and provider, aggregates flat rows, and validates.
 func (svc *PublicationsService) buildRivData(year string, provider string) ([]rivAggregatedPublication, []models.RivValidationWarning, error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := helpers.DatabaseQuery{
 		Query: `
@@ -363,6 +366,9 @@ func (svc *PublicationsService) buildRivData(year string, provider string) ([]ri
 		}
 
 		// Researcher validation
+		if len(agg.researchers) == 0 {
+			warnings = append(warnings, models.RivValidationWarning{PublicationCode: code, Message: "no ELI authors"})
+		}
 		for _, res := range agg.researchers {
 			if res.IdentificationNumber == "" {
 				warnings = append(warnings, models.RivValidationWarning{
