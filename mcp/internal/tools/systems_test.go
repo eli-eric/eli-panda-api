@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -98,12 +99,43 @@ const systemWithMoney = `{
 		"orderNumber": "PO-2026-77", "orderUid": "o-1"}
 }`
 
+// summaryOf returns a tool result's text summary and checks that the
+// structured output follows it as JSON.
+func summaryOf(t *testing.T, res *mcp.CallToolResult, out any) string {
+	t.Helper()
+	require.NotNil(t, res)
+	require.Len(t, res.Content, 2)
+	summary, ok := res.Content[0].(*mcp.TextContent)
+	require.True(t, ok)
+	data, ok := res.Content[1].(*mcp.TextContent)
+	require.True(t, ok)
+	assert.JSONEq(t, asJSON(t, out), data.Text)
+	return summary.Text
+}
+
+// queriesTo returns the queries of the requests sent to path, in order.
+func queriesTo(fake *fakeAPI, path string) []url.Values {
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	var queries []url.Values
+	for _, r := range fake.requests {
+		if r.URL.Path == path {
+			queries = append(queries, r.URL.Query())
+		}
+	}
+	return queries
+}
+
+// systemDetail is the answer for GET /v1/system/s-1, which tools that list
+// something of a system ask for first.
+var systemDetail = fakeAnswer{200, `{"uid": "s-1", "name": "L3 turbo pump TP-01"}`}
+
 func TestSystemsSearch(t *testing.T) {
 	s, fake, _ := newSystems(t, map[string]fakeAnswer{
 		"/v1/systems": {200, `{"totalCount": 45, "data": [` + systemWithMoney + `]}`},
 	}, "https://panda.example.org")
 
-	_, out, err := s.search(signedIn(), nil, systemsSearchInput{Query: " pump ", Page: 2})
+	res, out, err := s.search(signedIn(), nil, systemsSearchInput{Query: " pump ", Page: 2})
 	require.NoError(t, err)
 
 	assert.Equal(t, 45, out.Total)
@@ -115,11 +147,26 @@ func TestSystemsSearch(t *testing.T) {
 		Type: "Turbomolecular pump", Zone: "L3 laser", Location: "LB.1.40", HasSubsystems: true,
 		URL: "https://panda.example.org/system/s-1",
 	}, out.Systems[0])
+	assert.Equal(t, "Found 45 systems. Showing 21–21. Ask for page 3 for more.", summaryOf(t, res, out))
 
 	assert.Equal(t, "pump", fake.lastQuery().Get("search"), "query is trimmed")
 	for _, secret := range []string{"12345", "EUR", "PO-2026-77", "o-1"} {
 		assert.NotContains(t, asJSON(t, out), secret, "financial data never reaches the model")
 	}
+}
+
+func TestSystemsSearch_LuceneSyntaxIsNotSent(t *testing.T) {
+	s, fake, _ := newSystems(t, map[string]fakeAnswer{
+		"/v1/systems": {200, `{"totalCount": 0, "data": []}`},
+	}, "")
+
+	res, out, err := s.search(signedIn(), nil, systemsSearchInput{Query: `L3-VAC-TP01 (pump) "turbo"`})
+	require.NoError(t, err)
+	assert.Equal(t, "L3 VAC TP01 pump turbo", fake.lastQuery().Get("search"))
+	assert.Equal(t, "No systems found.", summaryOf(t, res, out))
+
+	_, _, err = s.search(signedIn(), nil, systemsSearchInput{Query: `"*:"`})
+	assert.ErrorContains(t, err, "query must contain letters or digits")
 }
 
 func TestSystemsSearch_LastPageAndPageSizeCap(t *testing.T) {
@@ -146,10 +193,13 @@ func TestSystemsSearch_RejectsUnknownLevel(t *testing.T) {
 func TestSystemGet(t *testing.T) {
 	s, _, _ := newSystems(t, map[string]fakeAnswer{
 		"/v1/system/s-1": {200, `{
-			"uid": "s-1", "name": "L3 turbo pump TP-01", "description": "Pump", "systemLevel": "SUBSYSTEMS_AND_PARTS",
-			"lastUpdateTime": "2026-12-01T21:37:26Z",
+			"uid": "s-1", "name": "L3 turbo pump TP-01", "systemCode": "L3-VAC-TP01", "description": "Pump",
+			"systemLevel": "SUBSYSTEMS_AND_PARTS", "lastUpdateTime": "2026-12-01T21:37:26Z",
 			"systemType": {"uid": "t-1", "name": "Turbomolecular pump", "code": "TMP"},
+			"location": {"uid": "l-1", "name": "Laser hall", "code": "LB.1.40"},
+			"attribute": {"name": "Vacuum"},
 			"responsible": {"uid": "e-1", "name": "Jane Doe"},
+			"owner": {"uid": "e-2", "name": "John Roe"},
 			"importance": null,
 			"parentPath": [{"uid": "p-1", "name": "03 - L3 laser", "systemLevel": "KEY_SYSTEMS"}],
 			"physicalItem": {"eun": "E-1001", "serialNumber": "SN-9", "price": 12345.67, "currency": "EUR", "notes": "bought cheap",
@@ -159,11 +209,12 @@ func TestSystemGet(t *testing.T) {
 		}`},
 	}, "")
 
-	_, out, err := s.get(signedIn(), nil, systemGetInput{UID: "s-1"})
+	res, out, err := s.get(signedIn(), nil, systemGetInput{UID: "s-1"})
 	require.NoError(t, err)
 
-	assert.Equal(t, &ref{UID: "t-1", Name: "Turbomolecular pump"}, out.Type)
-	assert.Equal(t, &ref{UID: "e-1", Name: "Jane Doe"}, out.Responsible)
+	assert.Equal(t, &ref{UID: "t-1", Name: "Turbomolecular pump", Code: "TMP"}, out.Type)
+	assert.Equal(t, &ref{UID: "l-1", Name: "Laser hall", Code: "LB.1.40"}, out.Location, "room_card_get needs the location code")
+	assert.Equal(t, &ref{Name: "Vacuum"}, out.Attribute, "a value without a UID is kept")
 	assert.Nil(t, out.Importance)
 	assert.Equal(t, []pathItem{{UID: "p-1", Name: "03 - L3 laser", Level: "KEY_SYSTEMS"}}, out.Path)
 	require.NotNil(t, out.InstalledItem)
@@ -172,22 +223,66 @@ func TestSystemGet(t *testing.T) {
 	assert.Equal(t, "HiPace 700", out.InstalledItem.CatalogueItem.Name)
 	assert.Equal(t, 3, out.Counts.AllSubsystems)
 	assert.Empty(t, out.URL, "no links without a web URL")
+	assert.Equal(t, "L3 turbo pump TP-01 (L3-VAC-TP01), Turbomolecular pump, location Laser hall, part of 03 - L3 laser, "+
+		"1 direct subsystem, 2 spare parts.", summaryOf(t, res, out))
 
-	for _, secret := range []string{"12345", "EUR", "bought cheap"} {
-		assert.NotContains(t, asJSON(t, out), secret)
+	for _, secret := range []string{"12345", "EUR", "bought cheap", "Jane Doe", "John Roe"} {
+		assert.NotContains(t, asJSON(t, out), secret, "neither money nor people reach the model")
 	}
+}
+
+// systemsWithEUN answers GET /v1/systems with systems whose EUN contains
+// the one asked for, as the API's EUN filter does.
+func systemsWithEUN(total int, systems ...[2]string) fakeAnswer {
+	items := make([]string, 0, len(systems))
+	for _, s := range systems {
+		items = append(items, fmt.Sprintf(`{"uid": %q, "name": "Pump %s", "physicalItem": {"eun": %q}}`, s[0], s[0], s[1]))
+	}
+	return fakeAnswer{200, fmt.Sprintf(`{"totalCount": %d, "data": [%s]}`, total, strings.Join(items, ","))}
 }
 
 func TestSystemGet_ByEUN(t *testing.T) {
 	s, fake, _ := newSystems(t, map[string]fakeAnswer{
-		"/v1/system/by-eun/E-1001": {200, `{"uid": "s-1", "name": "L3 turbo pump TP-01"}`},
-		"/v1/system/s-1":           {200, `{"uid": "s-1", "name": "L3 turbo pump TP-01"}`},
+		"/v1/systems":    systemsWithEUN(2, [2]string{"s-2", "E-10011"}, [2]string{"s-1", "E-1001"}),
+		"/v1/system/s-1": systemDetail,
 	}, "")
 
-	_, out, err := s.get(signedIn(), nil, systemGetInput{EUN: "E-1001"})
+	_, out, err := s.get(signedIn(), nil, systemGetInput{EUN: "e-1001"})
 	require.NoError(t, err)
-	assert.Equal(t, "s-1", out.UID)
-	assert.Len(t, fake.requests, 2, "EUN lookup, then the detail")
+	assert.Equal(t, "s-1", out.UID, "the exact EUN, ignoring case")
+
+	queries := queriesTo(fake, "/v1/systems")
+	require.Len(t, queries, 1)
+	assert.JSONEq(t, `[{"id":"eun","value":"e-1001"}]`, queries[0].Get("columnFilter"))
+	assert.JSONEq(t, `{"page": 1, "pageSize": 100}`, queries[0].Get("pagination"))
+}
+
+func TestSystemGet_ByEUNErrors(t *testing.T) {
+	notMatching := make([][2]string, 100)
+	for i := range notMatching {
+		notMatching[i] = [2]string{fmt.Sprintf("s-%d", i), fmt.Sprintf("E-1%03d", i)}
+	}
+
+	for name, tc := range map[string]struct {
+		answer fakeAnswer
+		want   string
+		pages  int
+	}{
+		"none":          {systemsWithEUN(0), `no system found with EUN "E-1"`, 1},
+		"only partial":  {systemsWithEUN(1, [2]string{"s-1", "E-12"}), `no system found with EUN "E-1"`, 1},
+		"several exact": {systemsWithEUN(2, [2]string{"s-1", "E-1"}, [2]string{"s-2", "e-1"}), `EUN "E-1" belongs to 2 systems: Pump s-1 (uid s-1), Pump s-2 (uid s-2)`, 1},
+		"too many to check": {systemsWithEUN(600, notMatching...),
+			`no exact match for EUN "E-1" among the first 500 systems whose EUN contains it; give the full EUN`, 5},
+		"api failure": {fakeAnswer{500, ``}, "PANDA couldn't answer right now", 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, fake, _ := newSystems(t, map[string]fakeAnswer{"/v1/systems": tc.answer}, "")
+
+			_, _, err := s.get(signedIn(), nil, systemGetInput{EUN: "E-1"})
+			assert.ErrorContains(t, err, tc.want)
+			assert.Len(t, queriesTo(fake, "/v1/systems"), tc.pages)
+		})
+	}
 }
 
 func TestSystemGet_Errors(t *testing.T) {
@@ -200,11 +295,6 @@ func TestSystemGet_Errors(t *testing.T) {
 		"neither uid nor eun": {systemGetInput{}, nil, "give either uid or eun", false},
 		"both uid and eun":    {systemGetInput{UID: "s-1", EUN: "E-1"}, nil, "give either uid or eun", false},
 		"unknown uid":         {systemGetInput{UID: "nope"}, nil, `no system with UID "nope"`, false},
-		"unknown eun (the API answers 500)": {
-			systemGetInput{EUN: "NOPE-1"},
-			map[string]fakeAnswer{"/v1/system/by-eun/NOPE-1": {500, `{"message":"Internal Server Error"}`}},
-			`no system found with EUN "NOPE-1"`, false,
-		},
 		"no permission": {
 			systemGetInput{UID: "s-1"},
 			map[string]fakeAnswer{"/v1/system/s-1": {403, ``}},
@@ -232,28 +322,42 @@ func TestSystemGet_Errors(t *testing.T) {
 
 func TestSystemHistory(t *testing.T) {
 	s, _, _ := newSystems(t, map[string]fakeAnswer{
+		"/v1/system/s-1": systemDetail,
 		"/v1/system/s-1/history": {200, `[
 			{"changedAt": "2026-10-01T08:00:00Z", "changedBy": "Jane Doe", "action": "INSERT", "historyType": "GENERAL", "changes": "[]"},
-			{"changedAt": "2026-12-01T09:00:00Z", "changedBy": "John Roe", "action": "UPDATE", "historyType": "GENERAL",
-			 "changes": "[{\"field\":\"description\",\"oldValue\":\"old\",\"newValue\":\"new\"}]"},
+			{"changedAt": "2026-12-01T09:00:00+01:00", "changedBy": "John Roe", "action": "UPDATE", "historyType": "GENERAL",
+			 "changes": "[{\"field\":\"responsible\",\"oldValue\":\"Jane Doe\",\"newValue\":\"John Roe\"}]"},
+			{"changedAt": "2026-12-01T08:30:00Z", "changedBy": "John Roe", "action": "UPDATE", "historyType": "GENERAL",
+			 "changes": "[{\"field\":\"description\",\"oldValue\":\"old\",\"newValue\":\"new\"},{\"field\":\"notes\",\"oldValue\":\"\",\"newValue\":\"call Jane\"},{\"field\":\"IS_SPARE_FOR\",\"oldValue\":null,\"newValue\":\"TP-02\"}]"},
 			{"changedAt": "2026-11-15T09:00:00Z", "changedBy": "John Roe", "action": "UPDATE", "historyType": "SUBSYSTEM",
 			 "changes": "not json", "detail": {"systemName": "TP-01 backing pump"}}
 		]`},
 	}, "")
 
-	_, out, err := s.history(signedIn(), nil, systemHistoryInput{UID: "s-1", Since: "2026-11-01", Limit: 1})
+	res, out, err := s.history(signedIn(), nil, systemHistoryInput{UID: "s-1", Since: "2026-11-01", Limit: 1})
 	require.NoError(t, err)
 
-	assert.Equal(t, 2, out.Total, "two entries since November")
+	assert.Equal(t, 3, out.Total, "three entries since November")
 	require.Len(t, out.Entries, 1, "limited to one")
-	assert.Equal(t, "2026-12-01T09:00:00Z", out.Entries[0].When, "newest first")
-	assert.Equal(t, []fieldChange{{Field: "description", OldValue: "old", NewValue: "new"}}, out.Entries[0].Changes)
+	assert.Equal(t, "2026-12-01T08:30:00Z", out.Entries[0].When, "newest first, comparing times rather than text")
+	assert.Equal(t, []fieldChange{
+		{Field: "description", OldValue: "old", NewValue: "new"},
+		{Field: "notes", Hidden: true},
+		{Field: "IS_SPARE_FOR", NewValue: "TP-02"},
+	}, out.Entries[0].Changes)
+	assert.Equal(t, "L3 turbo pump TP-01 has 3 changes since 2026-11-01. Showing the first 1 of 3. "+
+		"Ask with a higher limit (up to 100) or a later since date for others. "+
+		"Who made each change is not shown, and changes to people or notes have their values hidden.", summaryOf(t, res, out))
 
 	_, all, err := s.history(signedIn(), nil, systemHistoryInput{UID: "s-1"})
 	require.NoError(t, err)
-	assert.Equal(t, 3, all.Total)
-	assert.Equal(t, "not json", all.Entries[1].Changes, "unparseable changes are passed on as text")
-	assert.Equal(t, "TP-01 backing pump", all.Entries[1].RelatedSystem)
+	assert.Equal(t, 4, all.Total)
+	assert.Equal(t, []fieldChange{{Field: "responsible", Hidden: true}}, all.Entries[1].Changes)
+	assert.Nil(t, all.Entries[2].Changes, "unparseable changes are dropped, not passed on as text")
+	assert.Equal(t, "TP-01 backing pump", all.Entries[2].RelatedSystem)
+	for _, person := range []string{"Jane", "John Roe"} {
+		assert.NotContains(t, asJSON(t, all), person, "people never reach the model")
+	}
 
 	_, _, err = s.history(signedIn(), nil, systemHistoryInput{UID: "s-1", Since: "1.11.2026"})
 	assert.ErrorContains(t, err, "YYYY-MM-DD")
@@ -261,28 +365,100 @@ func TestSystemHistory(t *testing.T) {
 
 func TestSystemChildrenRelationshipsAndSpares(t *testing.T) {
 	s, _, _ := newSystems(t, map[string]fakeAnswer{
+		"/v1/system/s-1":               systemDetail,
 		"/v1/system/s-1/subsystems":    {200, `[{"uid": "c-1", "name": "TP-01 backing pump"}]`},
 		"/v1/system/s-1/relationships": {200, `[{"direction": "to", "relationTypeCode": "HAS_SUBSYSTEM", "foreignSystemName": "03 - L3 laser"}, {"direction": "from", "relationTypeCode": "HAS_SUBSYSTEM", "foreignSystemName": "TP-01 backing pump"}]`},
 		"/v1/system/s-1/spare-parts":   {200, `{"sp_coverage": 0.5, "minimalSpareParstCount": 2, "spareParts": [{"coverage": 1, "system": {"uid": "sp-1", "name": "Spare TP", "location": {"uid": "l-2", "name": "Store"}}}], "spareFor": []}`},
 	}, "https://panda.example.org")
 
-	_, children, err := s.children(signedIn(), nil, systemUIDInput{UID: "s-1"})
+	res, children, err := s.children(signedIn(), nil, systemUIDInput{UID: "s-1"})
 	require.NoError(t, err)
 	assert.Equal(t, "TP-01 backing pump", children.Children[0].Name)
+	assert.Equal(t, 1, children.Total)
+	assert.Equal(t, "L3 turbo pump TP-01 has 1 direct subsystem.", summaryOf(t, res, children))
 
-	_, rel, err := s.relationships(signedIn(), nil, systemUIDInput{UID: "s-1"})
+	res, rel, err := s.relationships(signedIn(), nil, systemUIDInput{UID: "s-1"})
 	require.NoError(t, err)
 	assert.Equal(t, []relationship{
 		{Type: "HAS_SUBSYSTEM", Direction: "incoming", OtherSystem: "03 - L3 laser"},
 		{Type: "HAS_SUBSYSTEM", Direction: "outgoing", OtherSystem: "TP-01 backing pump"},
 	}, rel.Relationships)
+	assert.Equal(t, "L3 turbo pump TP-01 has 2 relationships.", summaryOf(t, res, rel))
 
-	_, spares, err := s.spareParts(signedIn(), nil, systemUIDInput{UID: "s-1"})
+	res, spares, err := s.spareParts(signedIn(), nil, systemUIDInput{UID: "s-1"})
 	require.NoError(t, err)
 	assert.Equal(t, 0.5, *spares.Coverage)
 	assert.Equal(t, "Store", spares.SpareParts[0].Location)
 	assert.Equal(t, "https://panda.example.org/system/sp-1", spares.SpareParts[0].URL)
 	assert.NotNil(t, spares.SparePartFor)
+	assert.Equal(t, "L3 turbo pump TP-01 has 1 spare part and is a spare part for 0 systems. Spare parts coverage: 50%.",
+		summaryOf(t, res, spares))
+}
+
+func TestSystemLists_AreCapped(t *testing.T) {
+	many := func(item string) string {
+		items := make([]string, 150)
+		for i := range items {
+			items[i] = strings.ReplaceAll(item, "N", fmt.Sprint(i))
+		}
+		return "[" + strings.Join(items, ",") + "]"
+	}
+	s, _, _ := newSystems(t, map[string]fakeAnswer{
+		"/v1/system/s-1":               systemDetail,
+		"/v1/system/s-1/subsystems":    {200, many(`{"uid": "c-N", "name": "Part N"}`)},
+		"/v1/system/s-1/relationships": {200, many(`{"direction": "from", "relationTypeCode": "HAS_SUBSYSTEM", "foreignSystemName": "Part N"}`)},
+		"/v1/system/s-1/spare-parts":   {200, `{"spareParts": ` + many(`{"system": {"uid": "sp-N", "name": "Spare N"}}`) + `, "spareFor": []}`},
+	}, "")
+
+	res, children, err := s.children(signedIn(), nil, systemUIDInput{UID: "s-1"})
+	require.NoError(t, err)
+	assert.Len(t, children.Children, 100)
+	assert.Equal(t, 150, children.Total)
+	assert.True(t, children.Truncated)
+	assert.Equal(t, "L3 turbo pump TP-01 has 150 direct subsystems. Showing the first 100 of 150. "+
+		"Use systems_search with within_system_uid to page through all of them.", summaryOf(t, res, children))
+
+	_, rel, err := s.relationships(signedIn(), nil, systemUIDInput{UID: "s-1"})
+	require.NoError(t, err)
+	assert.Len(t, rel.Relationships, 100)
+	assert.Equal(t, 150, rel.Total)
+	assert.True(t, rel.Truncated)
+
+	res, spares, err := s.spareParts(signedIn(), nil, systemUIDInput{UID: "s-1"})
+	require.NoError(t, err)
+	assert.Len(t, spares.SpareParts, 100)
+	assert.Equal(t, 150, spares.SparePartsTotal)
+	assert.True(t, spares.Truncated)
+	assert.Contains(t, summaryOf(t, res, spares), "Each list shows at most the first 100.")
+}
+
+// TestSystemLists_UnknownSystem checks that the list tools report an unknown
+// system instead of an empty list, which is what the API's list endpoints
+// answer.
+func TestSystemLists_UnknownSystem(t *testing.T) {
+	s, fake, _ := newSystems(t, map[string]fakeAnswer{
+		"/v1/system/nope/subsystems":    {200, `[]`},
+		"/v1/system/nope/history":       {200, `[]`},
+		"/v1/system/nope/relationships": {200, `[]`},
+		"/v1/system/nope/spare-parts":   {200, `{}`},
+	}, "")
+	in := systemUIDInput{UID: "nope"}
+
+	_, _, err := s.children(signedIn(), nil, in)
+	assert.EqualError(t, err, `no system with UID "nope"`)
+	_, _, err = s.history(signedIn(), nil, systemHistoryInput{UID: "nope"})
+	assert.EqualError(t, err, `no system with UID "nope"`)
+	_, _, err = s.relationships(signedIn(), nil, in)
+	assert.EqualError(t, err, `no system with UID "nope"`)
+	_, _, err = s.spareParts(signedIn(), nil, in)
+	assert.EqualError(t, err, `no system with UID "nope"`)
+
+	for _, r := range fake.requests {
+		assert.Equal(t, "/v1/system/nope", r.URL.Path, "only the existence check is sent")
+	}
+
+	_, _, err = s.children(signedIn(), nil, systemUIDInput{UID: " "})
+	assert.EqualError(t, err, "uid is required")
 }
 
 func TestSystemsTools_NeedSignIn(t *testing.T) {
