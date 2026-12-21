@@ -8,6 +8,7 @@ package securityService
 // through Claude or ChatGPT. Users are never created here.
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"time"
@@ -41,7 +42,7 @@ func (svc *SecurityService) IssueMCPAccessToken(email string, client string) (re
 	}
 	// A failed close of a read-only session loses nothing; the lookup result
 	// is already in hand.
-	defer func() { _ = session.Close() }()
+	defer func() { _ = session.Close(context.Background()) }()
 
 	users, err := helpers.GetNeo4jArrayOfNodes[models.UserAuthInfo](session, UserForMCPTokenQuery(email))
 	if err != nil {
