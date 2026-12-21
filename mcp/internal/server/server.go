@@ -74,7 +74,7 @@ func NewHandler(opts Options) http.Handler {
 	// caller gets a server holding exactly the tools it may see. Tools it may
 	// not see aren't registered and fail like unknown tools.
 	getServer := func(r *http.Request) *mcp.Server {
-		return servers.get(opts.Policy.ToolsFor(identity.FromContext(r.Context())))
+		return servers.get(toolset.FromContext(r.Context()))
 	}
 
 	// Stateless serves protocol 2026-07-28 and still answers 2025-11-25
@@ -82,6 +82,7 @@ func NewHandler(opts Options) http.Handler {
 	// reverse proxies simple; no tool needs streaming.
 	var mcpHandler http.Handler = mcp.NewStreamableHTTPHandler(getServer,
 		&mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
+	mcpHandler = withVisibleTools(opts.Policy, mcpHandler)
 	if opts.Authenticate != nil {
 		mcpHandler = opts.Authenticate(mcpHandler)
 	}
@@ -94,6 +95,16 @@ func NewHandler(opts Options) http.Handler {
 	mux.HandleFunc("GET /readyz", readiness(opts.API, opts.Logger))
 
 	return accessLog(opts.Logger, mux)
+}
+
+// withVisibleTools works out once per request which tools the signed-in caller
+// may see and records them in the request context: getServer picks the
+// caller's server by them, and tools that span toolsets check them.
+func withVisibleTools(policy *toolset.Policy, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		visible := policy.ToolsFor(identity.FromContext(r.Context()))
+		next.ServeHTTP(w, r.WithContext(toolset.NewContext(r.Context(), visible)))
+	})
 }
 
 // originProtection rejects browser requests coming from another origin with

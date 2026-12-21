@@ -27,8 +27,24 @@ func echoTool(set, name string, anyRole ...string) toolset.Tool {
 	})
 }
 
+// visibilityTool answers with the names of the tools the caller may see, as
+// the server recorded them in the request context.
+func visibilityTool(set, name string, anyRole ...string) toolset.Tool {
+	return toolset.New(set, anyRole, &mcp.Tool{
+		Name:        name,
+		Description: "test tool",
+		Annotations: toolset.ReadOnlyAnnotations(name),
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, any, error) {
+		names := []string{}
+		for _, tool := range toolset.FromContext(ctx) {
+			names = append(names, tool.Name())
+		}
+		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: strings.Join(names, ",")}}}, nil, nil
+	})
+}
+
 var testCatalog = []toolset.Tool{
-	echoTool(toolset.Search, "search", "basics"),
+	visibilityTool(toolset.Search, "search", "basics"),
 	echoTool(toolset.Systems, "systems_search", "systems-view"),
 	echoTool(toolset.Catalogue, "catalogue_items_search", "catalogue-view"),
 }
@@ -132,6 +148,30 @@ func TestTools_ClientProfile(t *testing.T) {
 	claude := connect(t, toolset.All, profiles, map[string]string{"X-Test-Roles": allRoles, "X-Test-Client": "claude"})
 	assert.ElementsMatch(t, []string{"search", "systems_search", "catalogue_items_search"}, listToolNames(t, claude),
 		"clients without a profile get all enabled toolsets")
+}
+
+// TestTools_HandlersKnowTheVisibleTools checks that tools spanning toolsets
+// (search, fetch) learn which tools the caller may use: all three switches
+// apply, the server's toolsets, the client's profile and the user's roles.
+func TestTools_HandlersKnowTheVisibleTools(t *testing.T) {
+	visibleToSearch := func(session *mcp.ClientSession) string {
+		t.Helper()
+		result, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: "search"})
+		require.NoError(t, err)
+		return result.Content[0].(*mcp.TextContent).Text
+	}
+	profiles := map[string][]string{"chatgpt": {toolset.Search, toolset.Catalogue}}
+
+	byRole := connect(t, toolset.All, profiles, map[string]string{"X-Test-Roles": "basics,systems-view"})
+	assert.Equal(t, "search,systems_search", visibleToSearch(byRole))
+
+	byToolset := connect(t, []string{toolset.Search, toolset.Systems}, profiles,
+		map[string]string{"X-Test-Roles": "basics,systems-view,catalogue-view"})
+	assert.Equal(t, "search,systems_search", visibleToSearch(byToolset))
+
+	byProfile := connect(t, toolset.All, profiles,
+		map[string]string{"X-Test-Roles": "basics,systems-view,catalogue-view", "X-Test-Client": "chatgpt"})
+	assert.Equal(t, "search,catalogue_items_search", visibleToSearch(byProfile))
 }
 
 func TestTools_NoIdentitySeesNothing(t *testing.T) {

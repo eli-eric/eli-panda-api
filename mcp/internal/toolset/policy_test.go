@@ -132,3 +132,13 @@ func TestReadOnlyAnnotations(t *testing.T) {
 	require.NotNil(t, a.OpenWorldHint)
 	assert.False(t, *a.OpenWorldHint, "tools only touch PANDA")
 }
+
+func TestVisible(t *testing.T) {
+	ctx := context.Background()
+	assert.False(t, Visible(ctx, "search"), "nothing recorded, nothing visible")
+
+	ctx = NewContext(ctx, testCatalog[:2])
+	assert.True(t, Visible(ctx, "systems_search"))
+	assert.False(t, Visible(ctx, "catalogue_items_search"))
+	assert.Equal(t, []string{"search", "systems_search"}, names(FromContext(ctx)))
+}
