@@ -1,9 +1,13 @@
 package securityService
 
 import (
+	"errors"
 	"net/http"
+	"panda/apigateway/helpers"
 	"panda/apigateway/middlewares"
 	"panda/apigateway/services/security-service/models"
+	"regexp"
+	"strings"
 
 	"github.com/labstack/echo/v4"
 	"github.com/rs/zerolog/log"
@@ -23,6 +27,7 @@ type ISecurityHandlers interface {
 	InvalidateUserStatusCache() echo.HandlerFunc
 	EnableUser() echo.HandlerFunc
 	DisableUser() echo.HandlerFunc
+	IssueMCPToken() echo.HandlerFunc
 }
 
 // NewCommentsHandlers Comments handlers constructor
@@ -202,5 +207,70 @@ func (h *SecurityHandlers) setUserEnabledHandler(isEnabled bool) echo.HandlerFun
 			UserUID:   updatedUserUID,
 			IsEnabled: isEnabled,
 		})
+	}
+}
+
+// mcpClientPattern limits the client name written into MCP tokens.
+var mcpClientPattern = regexp.MustCompile(`^[a-z0-9-]{1,32}$`)
+
+// IssueMCPToken godoc
+// @Summary Issue a short-lived PANDA token for the MCP server
+// @Description Service-to-service endpoint for panda-mcp (Jira BSD-19). panda-mcp has already verified the user's Entra ID sign-in; it sends the user's email and receives a PANDA access token valid for 15 minutes with the user's current roles.
+// @Description Authenticate with the shared service secret as a bearer token (`Authorization: Bearer <API_MCP_SERVICE_SECRET>`); user tokens are not accepted. The endpoint exists only when API_MCP_SERVICE_SECRET is configured. Unknown users are not created.
+// @Tags Security
+// @Accept json
+// @Produce json
+// @Param request body models.MCPTokenRequest true "Email of the signed-in user and the MCP client name"
+// @Success 200 {object} models.MCPTokenResponse
+// @Failure 400 "Invalid request"
+// @Failure 401 "Missing or wrong service secret"
+// @Failure 403 "The account is disabled or has no roles"
+// @Failure 404 "No PANDA account uses this email address"
+// @Failure 409 "More than one PANDA account uses this email address"
+// @Failure 500 "Internal server error"
+// @Router /v1/auth/mcp/token [post]
+func (h *SecurityHandlers) IssueMCPToken() echo.HandlerFunc {
+	return func(c echo.Context) error {
+		var req models.MCPTokenRequest
+		if err := c.Bind(&req); err != nil {
+			return helpers.BadRequest("body must be JSON with email and client")
+		}
+
+		email := strings.TrimSpace(req.Email)
+		if email == "" || len(email) > 320 || !strings.Contains(email, "@") {
+			return helpers.BadRequest("email must be an email address")
+		}
+		if !mcpClientPattern.MatchString(req.Client) {
+			return helpers.BadRequest("client must be 1-32 lower-case letters, digits or hyphens")
+		}
+
+		token, err := h.securityService.IssueMCPAccessToken(email, req.Client)
+		if err != nil {
+			status := mcpTokenErrorStatus(err)
+			if status == http.StatusInternalServerError {
+				log.Error().Err(err).Str("client", req.Client).Msg("MCP token: internal error")
+				return echo.ErrInternalServerError
+			}
+			log.Warn().Str("email", email).Str("client", req.Client).Int("status", status).Msg("MCP token refused: " + err.Error())
+			return echo.NewHTTPError(status, err.Error())
+		}
+
+		log.Info().Str("userUID", token.Uid).Str("client", req.Client).Time("expiresAt", token.ExpiresAt).Msg("MCP token issued")
+		return c.JSON(http.StatusOK, token)
+	}
+}
+
+// mcpTokenErrorStatus maps the reasons a user can't get an MCP token to HTTP
+// status codes. Anything else is an internal error.
+func mcpTokenErrorStatus(err error) int {
+	switch {
+	case errors.Is(err, ErrMCPUserNotFound):
+		return http.StatusNotFound
+	case errors.Is(err, ErrMCPUserAmbiguous):
+		return http.StatusConflict
+	case errors.Is(err, ErrMCPUserDisabled), errors.Is(err, ErrMCPUserNoRoles):
+		return http.StatusForbidden
+	default:
+		return http.StatusInternalServerError
 	}
 }

@@ -10,6 +10,11 @@ type JwtCustomClaims struct {
 	Roles        []string `json:"roles"`
 	FacilityName string   `json:"facilityName"`
 	FacilityCode string   `json:"facilityCode"`
+	// Via and Client are set only on tokens issued to panda-mcp (see
+	// MCPTokenRequest), so requests made through Claude or ChatGPT can be told
+	// apart. Other tokens leave them empty.
+	Via    string `json:"via,omitempty"`
+	Client string `json:"client,omitempty"`
 	jwt.StandardClaims
 }
 

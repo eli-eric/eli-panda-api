@@ -17,7 +17,15 @@ import (
 )
 
 type securityServiceMock struct {
-	setUserEnabledFn func(userUID string, isEnabled bool) (string, error)
+	setUserEnabledFn      func(userUID string, isEnabled bool) (string, error)
+	issueMCPAccessTokenFn func(email string, client string) (models.MCPTokenResponse, error)
+}
+
+func (m *securityServiceMock) IssueMCPAccessToken(email string, client string) (models.MCPTokenResponse, error) {
+	if m.issueMCPAccessTokenFn != nil {
+		return m.issueMCPAccessTokenFn(email, client)
+	}
+	return models.MCPTokenResponse{}, nil
 }
 
 func (m *securityServiceMock) AuthenticateByUsernameAndPassword(username string, password string) (authUser models.UserAuthInfo, err error) {

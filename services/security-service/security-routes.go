@@ -7,6 +7,7 @@ import (
 
 	"github.com/golang-jwt/jwt"
 	"github.com/labstack/echo/v4"
+	"github.com/rs/zerolog/log"
 )
 
 func MapSecurityRoutes(e *echo.Echo, h ISecurityHandlers, jwtMiddleware echo.MiddlewareFunc) {
@@ -54,4 +55,22 @@ func MapSecurityRoutes(e *echo.Echo, h ISecurityHandlers, jwtMiddleware echo.Mid
 	// cache TTL or a distributed cache with cross-instance invalidation.
 	e.POST("/v1/users/:userUID/enable", m.Authorization(h.EnableUser(), shared.ROLE_ADMIN), jwtMiddleware)
 	e.POST("/v1/users/:userUID/disable", m.Authorization(h.DisableUser(), shared.ROLE_ADMIN), jwtMiddleware)
+}
+
+// MapMCPTokenRoute registers the token exchange used by panda-mcp (Jira
+// BSD-19). The route exists only when a service secret of at least
+// m.ServiceSecretMinLength characters is configured, so it is off by default.
+// It must not be exposed to the internet: only panda-mcp calls it.
+func MapMCPTokenRoute(e *echo.Echo, h ISecurityHandlers, serviceSecret string) {
+	switch {
+	case serviceSecret == "":
+		log.Info().Msg("MCP token endpoint disabled: API_MCP_SERVICE_SECRET is not set")
+		return
+	case len(serviceSecret) < m.ServiceSecretMinLength:
+		log.Error().Int("minLength", m.ServiceSecretMinLength).Msg("MCP token endpoint disabled: API_MCP_SERVICE_SECRET is too short")
+		return
+	}
+
+	e.POST("/v1/auth/mcp/token", h.IssueMCPToken(), m.RequireServiceSecret(serviceSecret))
+	log.Info().Msg("MCP token endpoint enabled")
 }
