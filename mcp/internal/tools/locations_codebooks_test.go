@@ -10,6 +10,8 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"panda/mcp/internal/identity"
 )
 
 func TestZonesList(t *testing.T) {
@@ -173,4 +175,20 @@ func TestCodebookValues_APICap(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, out.Truncated)
 	assert.Equal(t, "LOCATION has at least 500 values. Narrow the search to see others.", summaryOf(t, res, out))
+}
+
+func TestCodebookValues_BasicsRole(t *testing.T) {
+	// The API answers 401 for codebooks of its generic path when the user
+	// lacks the basics role, as it does for a rejected token.
+	s, _, _ := newSystems(t, map[string]fakeAnswer{"/v1/codebook/UNIT": {401, ``}}, "")
+	s.Codebooks = []string{"UNIT"}
+
+	_, _, err := codebooks(s).values(signedIn(), nil, codebookValuesInput{Codebook: "UNIT"})
+	assert.EqualError(t, err, "reading UNIT needs the PANDA role basics, which your account doesn't have")
+
+	withBasics := identity.NewContext(context.Background(), &identity.Identity{
+		Roles: []string{"systems-view", "basics"}, APIToken: "user-token",
+	})
+	_, _, err = codebooks(s).values(withBasics, nil, codebookValuesInput{Codebook: "UNIT"})
+	assert.ErrorContains(t, err, "your sign-in was rejected", "with basics, a 401 is about the token")
 }
