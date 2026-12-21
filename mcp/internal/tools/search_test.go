@@ -271,6 +271,7 @@ func TestFetch_Errors(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			s, fake, _ := newSystems(t, map[string]fakeAnswer{
 				"/v1/catalogue/item/nope": {500, `{"message":"Internal Server Error"}`},
+				"/v1/catalogue/items":     {200, `{"totalCount": 4, "data": []}`},
 			}, "")
 
 			_, _, err := finder(s).fetch(tt.ctx, nil, fetchInput{ID: tt.id})

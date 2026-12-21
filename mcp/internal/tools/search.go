@@ -264,8 +264,6 @@ func (f finder) fetchSystem(ctx context.Context, uid string) (fetchOutput, error
 	text.field("Location", sys.Location.name())
 	text.field("Importance", sys.Importance.name())
 	text.field("Attribute", sys.Attribute.name())
-	text.field("Responsible", sys.Responsible.name())
-	text.field("Owner", sys.Owner.name())
 	text.field("Responsible team", sys.ResponsibleTeam.name())
 	if item := sys.InstalledItem; item != nil {
 		text.field("Installed item", installedItemText(ctx, item))

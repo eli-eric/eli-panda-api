@@ -19,23 +19,27 @@ All tools are read-only and call the PANDA API as the signed-in user.
 | | `fetch` | The full record behind an id from `search`, as text with a link to cite | same |
 | `systems` | `systems_search` | Find systems by text, code, zone, location, type, level or parent; paged | `systems-view` |
 | | `system_get` | One system by UID or EUN: details, path from the top, installed item, counts | `systems-view` |
-| | `system_children` | Direct subsystems | `systems-view` |
-| | `system_history` | Changes, newest first, optionally since a date | `systems-view` |
-| | `system_relationships` | Linked systems, incoming and outgoing | `systems-view` |
-| | `system_spare_parts` | Spare parts, what the system is a spare for, coverage | `systems-view` |
-| `catalogue` | `catalogue_items_search` | Find catalogue items by text (incl. supplier and property values), category with subcategories, or supplier; paged | `catalogue-view`, `catalogue-edit` or `catalogue-category-edit` |
+| | `system_children` | Direct subsystems, up to 100 | `systems-view` |
+| | `system_history` | Changes, newest first, optionally since a date; not who made them, and changes to people or notes without values | `systems-view` |
+| | `system_relationships` | Linked systems by name, incoming and outgoing, up to 100 | `systems-view` |
+| | `system_spare_parts` | Spare parts, what the system is a spare for (up to 100 each), coverage | `systems-view` |
+| `catalogue` | `catalogue_items_search` | Find catalogue items by text (name, description, catalogue number, supplier), category with subcategories, or supplier; paged | `catalogue-view`, `catalogue-edit` or `catalogue-category-edit` |
 | | `catalogue_item_get` | One item: category, supplier, manufacturer link, technical properties | same |
 | | `catalogue_item_statistics` | How many pieces exist per facility: in systems, spare, in stock, … | `catalogue-view` |
 | | `catalogue_categories` | Categories with their full path and UID, optional search | `catalogue-view`, `catalogue-edit` or `catalogue-category-edit` |
-| `locations` | `zones_list` | Zones with code, parent zone and the system tree they belong to | `zones-view` |
+| `locations` | `zones_list` | Zones with code, parent zone and the system tree they belong to; search; paged | `zones-view` |
 | | `room_card_get` | A room's status, operational state and purity class, by location code | `room-cards-view` |
 | `codebooks` | `codebook_values` | Values of an allowed codebook (system types, zones, locations with building and floor, …) with UIDs for filters | a view or edit role of systems, catalogue, orders or publications |
 
-Tools return whitelisted fields only. Prices, currencies, order numbers, item
-notes, images and who last changed a record are never decoded, let alone
-passed on.
+Tools return whitelisted fields only. Prices, currencies, order numbers,
+item notes, images, the people responsible for a system and who changed a
+record are never decoded, let alone passed on.
 `codebook_values` reads only the codebooks in `PANDA_MCP_CODEBOOKS`; the
 codebooks of people (`EMPLOYEE`, `USER`, `PROCUREMENTER`) can't be enabled.
+
+Each tool except `search` and `fetch` answers with a one-line summary, which
+says when a list was cut off and how to get the rest, followed by the
+result as JSON.
 
 `search` and `fetch` have the shape ChatGPT expects from connectors and
 company knowledge: one string argument each, results as `structuredContent`

@@ -105,14 +105,19 @@ func (c codebooks) values(ctx context.Context, _ *mcp.CallToolRequest, in codebo
 	limit = min(limit, maxCodebookLimit)
 	search := strings.TrimSpace(in.Search)
 
-	list, err := c.API.GetCodebook(ctx, token, in.Codebook, search, maxCodebookLimit)
+	codebook, err := c.API.GetCodebook(ctx, token, in.Codebook, search, maxCodebookLimit)
 	if err != nil {
 		return nil, out, c.apiError(err, "codebook_values", fmt.Sprintf("codebook %q not found", in.Codebook))
 	}
 
-	// Small codebooks ignore the API's search, so filter here as well.
-	needle := strings.ToLower(search)
-	for _, v := range list {
+	// Codebooks the API doesn't search come whole, so filter them here.
+	// The API's own search may ignore diacritics, so its results are kept
+	// as they are.
+	needle := ""
+	if !codebook.Searched {
+		needle = strings.ToLower(search)
+	}
+	for _, v := range codebook.Values {
 		if needle != "" && !strings.Contains(strings.ToLower(v.Name), needle) {
 			continue
 		}
@@ -121,6 +126,21 @@ func (c codebooks) values(ctx context.Context, _ *mcp.CallToolRequest, in codebo
 			out.Values = append(out.Values, codebookValue{UID: v.UID, Name: v.Name})
 		}
 	}
-	out.Truncated = out.Total > limit || len(list) >= maxCodebookLimit
-	return nil, out, nil
+	// The API cuts searched codebooks off at the limit it was sent.
+	apiCapped := codebook.Searched && len(codebook.Values) >= maxCodebookLimit
+	out.Truncated = out.Total > limit || apiCapped
+
+	count := plural(out.Total, "value", "values")
+	if apiCapped {
+		count = "at least " + count
+	}
+	summary := in.Codebook + " has " + count
+	if search != "" {
+		summary += fmt.Sprintf(" matching %q", oneLine(search))
+	}
+	summary += "." + cappedNote(len(out.Values), out.Total, "Narrow the search or raise the limit (up to 500).")
+	if apiCapped {
+		summary += " Narrow the search to see others."
+	}
+	return result(summary, out), out, nil
 }

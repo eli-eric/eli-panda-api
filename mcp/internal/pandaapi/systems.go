@@ -4,16 +4,21 @@ import (
 	"context"
 	"encoding/json"
 	"net/url"
+	"strings"
+	"unicode"
 )
 
 // The types below declare only the fields panda-mcp passes on. Everything
 // else the API returns, such as prices and order numbers of physical items,
-// is never decoded, so it can't leak into tool results by accident.
+// and the people responsible for a system or who changed it, is never
+// decoded, so it can't leak into tool results by accident.
 
-// Ref is a reference to a codebook value or a person: its UID and name.
+// Ref is a reference to a codebook value: its UID, name and, for some
+// codebooks such as locations, its code.
 type Ref struct {
 	UID  string `json:"uid"`
 	Name string `json:"name"`
+	Code string `json:"code,omitempty"`
 }
 
 // System is a system as listed by the API.
@@ -27,6 +32,10 @@ type System struct {
 	SystemType    *Ref   `json:"systemType"`
 	Location      *Ref   `json:"location"`
 	Zone          *Ref   `json:"zone"`
+	// PhysicalItem is decoded for its EUN only.
+	PhysicalItem *struct {
+		EUN string `json:"eun"`
+	} `json:"physicalItem"`
 }
 
 // SystemsPage is one page of systems.
@@ -56,8 +65,6 @@ type SystemDetail struct {
 	Zone            *Ref               `json:"zone"`
 	Importance      *Ref               `json:"importance"`
 	Attribute       *Ref               `json:"attribute"`
-	Responsible     *Ref               `json:"responsible"`
-	Owner           *Ref               `json:"owner"`
 	ResponsibleTeam *Ref               `json:"responsibleTeam"`
 	ParentPath      []SystemPathItem   `json:"parentPath"`
 	PhysicalItem    *SystemItem        `json:"physicalItem"`
@@ -90,11 +97,11 @@ type SystemDetailStats struct {
 	SparePartsCoverage    *float64 `json:"sp_coverage"`
 }
 
-// SystemHistoryEntry is one change in a system's history.
+// SystemHistoryEntry is one change in a system's history, without who made
+// it.
 type SystemHistoryEntry struct {
 	Action      string `json:"action"`
 	ChangedAt   string `json:"changedAt"`
-	ChangedBy   string `json:"changedBy"`
 	Changes     string `json:"changes"`
 	HistoryType string `json:"historyType"`
 	Detail      *struct {
@@ -137,7 +144,9 @@ type SystemsQuery struct {
 	// ignores free text, so Text then filters by system name instead.
 	Text string
 	// Filters; empty means not filtered.
-	SystemCode    string
+	SystemCode string
+	// EUN matches systems whose installed item's EUN contains this text.
+	EUN           string
 	ZoneUID       string
 	LocationUID   string
 	SystemTypeUID string
@@ -170,6 +179,9 @@ func (q SystemsQuery) filters() []columnFilter {
 	if q.SystemCode != "" {
 		filters = append(filters, columnFilter{ID: "systemCode", Value: q.SystemCode})
 	}
+	if q.EUN != "" {
+		filters = append(filters, columnFilter{ID: "eun", Value: q.EUN})
+	}
 	if len(q.SystemLevels) > 0 {
 		filters = append(filters, columnFilter{ID: "systemLevel", Value: q.SystemLevels})
 	}
@@ -193,8 +205,8 @@ func (c *Client) SearchSystems(ctx context.Context, token string, q SystemsQuery
 			return SystemsPage{}, err
 		}
 		query.Set("columnFilter", string(encoded))
-	} else if q.Text != "" {
-		query.Set("search", q.Text)
+	} else if text := SearchText(q.Text); text != "" {
+		query.Set("search", text)
 	}
 
 	var page SystemsPage
@@ -206,14 +218,6 @@ func (c *Client) SearchSystems(ctx context.Context, token string, q SystemsQuery
 func (c *Client) GetSystem(ctx context.Context, token, uid string) (SystemDetail, error) {
 	var system SystemDetail
 	err := c.getJSON(ctx, "/v1/system/"+url.PathEscape(uid), nil, token, &system)
-	return system, err
-}
-
-// GetSystemByEUN returns the system whose physical item has the given EUN
-// (the inventory number on the item's label).
-func (c *Client) GetSystemByEUN(ctx context.Context, token, eun string) (System, error) {
-	var system System
-	err := c.getJSON(ctx, "/v1/system/by-eun/"+url.PathEscape(eun), nil, token, &system)
 	return system, err
 }
 
@@ -243,4 +247,22 @@ func (c *Client) GetSystemSpareParts(ctx context.Context, token, uid string) (Sp
 	var spares SpareParts
 	err := c.getJSON(ctx, "/v1/system/"+url.PathEscape(uid)+"/spare-parts", nil, token, &spares)
 	return spares, err
+}
+
+// SearchText prepares free text for the API's full-text search. The API
+// passes each space-separated word to Lucene wrapped in wildcards, without
+// escaping, so characters Lucene treats as syntax, such as ( : " ~, make it
+// answer with a server error, and a double space makes an empty word. Only
+// letters, digits, '.' and '_' are kept; anything else separates words, so
+// a code like L3-VAC-TP01 is searched as L3 VAC TP01. The API requires
+// every word after the first to match. The result is "" when nothing
+// searchable is left.
+func SearchText(text string) string {
+	cleaned := strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) || r == '.' || r == '_' {
+			return r
+		}
+		return ' '
+	}, text)
+	return strings.Join(strings.Fields(cleaned), " ")
 }
