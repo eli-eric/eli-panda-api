@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -9,6 +10,8 @@ import (
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"panda/mcp/internal/identity"
+	"panda/mcp/internal/pandaapi"
 	"panda/mcp/internal/toolset"
 )
 
@@ -28,6 +31,11 @@ const (
 	defaultCodebookLimit = 50
 	maxCodebookLimit     = 500
 )
+
+// basicsRole is the PANDA role the API also requires for codebooks it reads
+// through its generic path, such as OPERATIONAL_STATE and UNIT. Without it
+// the API answers 401, as it does for a rejected token.
+const basicsRole = "basics"
 
 func codebooksTools(d Deps) []toolset.Tool {
 	if len(d.Codebooks) == 0 {
@@ -106,6 +114,9 @@ func (c codebooks) values(ctx context.Context, _ *mcp.CallToolRequest, in codebo
 	search := strings.TrimSpace(in.Search)
 
 	codebook, err := c.API.GetCodebook(ctx, token, in.Codebook, search, maxCodebookLimit)
+	if errors.Is(err, pandaapi.ErrUnauthorized) && !hasRole(ctx, basicsRole) {
+		return nil, out, fmt.Errorf("reading %s needs the PANDA role %s, which your account doesn't have", in.Codebook, basicsRole)
+	}
 	if err != nil {
 		return nil, out, c.apiError(err, "codebook_values", fmt.Sprintf("codebook %q not found", in.Codebook))
 	}
@@ -143,4 +154,10 @@ func (c codebooks) values(ctx context.Context, _ *mcp.CallToolRequest, in codebo
 		summary += " Narrow the search to see others."
 	}
 	return result(summary, out), out, nil
+}
+
+// hasRole reports whether the signed-in user has a PANDA role.
+func hasRole(ctx context.Context, role string) bool {
+	id := identity.FromContext(ctx)
+	return id != nil && slices.Contains(id.Roles, role)
 }
