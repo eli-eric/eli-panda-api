@@ -1284,6 +1284,10 @@
     {
      "name": "sparePartsCoverageSum",
      "type": "Long"
+    },
+    {
+     "name": "isTreeNode",
+     "type": "Boolean"
     }
    ]
   },
