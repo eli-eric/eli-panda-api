@@ -28,7 +28,7 @@ db/neo4j/dev-instance/import
 __debug_bin*
 app.log
 __debug_bin*
-server
+/server
 
 # Ignore all .DS_Store files
 .DS_Store

@@ -1,0 +1,169 @@
+// Package config loads the panda-mcp settings from environment variables.
+package config
+
+import (
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/rs/zerolog"
+)
+
+// KnownToolsets lists every toolset name the server accepts. Orders and
+// publications have no tools yet (see BSD-17), but are valid names so they can
+// be switched on later without a config change in format.
+var KnownToolsets = []string{"search", "systems", "catalogue", "locations", "codebooks", "orders", "publications"}
+
+// DefaultToolsets are enabled when PANDA_MCP_TOOLSETS is not set.
+var DefaultToolsets = []string{"search", "systems", "catalogue", "locations", "codebooks"}
+
+const (
+	defaultPort       = 50010
+	defaultAPITimeout = 10 * time.Second
+)
+
+// Config holds the validated settings of the service.
+type Config struct {
+	// Port is the HTTP port the service listens on.
+	Port int
+	// PublicURL is the address clients use to reach the service. It becomes
+	// the OAuth resource identifier once sign-in is added (BSD-19).
+	PublicURL *url.URL
+	// APIURL is the base URL of the PANDA REST API, without the /v1 prefix.
+	APIURL *url.URL
+	// APITimeout limits every call to the PANDA REST API.
+	APITimeout time.Duration
+	// Toolsets are the enabled toolset names, in a stable order.
+	Toolsets []string
+	// LogLevel is the minimum level written to the log.
+	LogLevel zerolog.Level
+}
+
+// Load reads the configuration from the process environment.
+func Load() (*Config, error) {
+	return FromLookup(os.LookupEnv)
+}
+
+// FromLookup reads the configuration through lookup, which has the signature
+// of os.LookupEnv. It reports every invalid value at once, so an operator can
+// fix the whole environment in one go.
+func FromLookup(lookup func(string) (string, bool)) (*Config, error) {
+	get := func(key string) string {
+		value, _ := lookup(key)
+		return strings.TrimSpace(value)
+	}
+
+	var errs []error
+	cfg := &Config{}
+
+	cfg.Port = defaultPort
+	if raw := get("PANDA_MCP_PORT"); raw != "" {
+		port, err := strconv.Atoi(raw)
+		if err != nil || port < 1 || port > 65535 {
+			errs = append(errs, fmt.Errorf("PANDA_MCP_PORT: %q is not a valid port", raw))
+		} else {
+			cfg.Port = port
+		}
+	}
+
+	if raw := get("PANDA_API_URL"); raw == "" {
+		errs = append(errs, errors.New("PANDA_API_URL: required"))
+	} else if u, err := parseHTTPURL(raw); err != nil {
+		errs = append(errs, fmt.Errorf("PANDA_API_URL: %w", err))
+	} else {
+		cfg.APIURL = u
+	}
+
+	publicURL := get("PANDA_MCP_PUBLIC_URL")
+	if publicURL == "" {
+		publicURL = fmt.Sprintf("http://localhost:%d", cfg.Port)
+	}
+	if u, err := parseHTTPURL(publicURL); err != nil {
+		errs = append(errs, fmt.Errorf("PANDA_MCP_PUBLIC_URL: %w", err))
+	} else {
+		cfg.PublicURL = u
+	}
+
+	cfg.APITimeout = defaultAPITimeout
+	if raw := get("PANDA_MCP_API_TIMEOUT"); raw != "" {
+		timeout, err := time.ParseDuration(raw)
+		if err != nil || timeout <= 0 {
+			errs = append(errs, fmt.Errorf("PANDA_MCP_API_TIMEOUT: %q is not a positive duration such as 10s", raw))
+		} else {
+			cfg.APITimeout = timeout
+		}
+	}
+
+	if raw, set := lookup("PANDA_MCP_TOOLSETS"); set {
+		toolsets, err := parseToolsets(raw)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("PANDA_MCP_TOOLSETS: %w", err))
+		}
+		cfg.Toolsets = toolsets
+	} else {
+		cfg.Toolsets = slices.Clone(DefaultToolsets)
+	}
+
+	cfg.LogLevel = zerolog.InfoLevel
+	if raw := get("PANDA_MCP_LOG_LEVEL"); raw != "" {
+		level, err := zerolog.ParseLevel(strings.ToLower(raw))
+		if err != nil || level == zerolog.NoLevel {
+			errs = append(errs, fmt.Errorf("PANDA_MCP_LOG_LEVEL: %q is not a log level (debug, info, warn, error)", raw))
+		} else {
+			cfg.LogLevel = level
+		}
+	}
+
+	if err := errors.Join(errs...); err != nil {
+		return nil, err
+	}
+	return cfg, nil
+}
+
+// parseHTTPURL accepts an absolute http or https URL without query or
+// fragment and strips a trailing slash, so paths can be appended safely.
+func parseHTTPURL(raw string) (*url.URL, error) {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return nil, fmt.Errorf("%q is not a valid URL", raw)
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return nil, fmt.Errorf("%q must start with http:// or https://", raw)
+	}
+	if u.Host == "" {
+		return nil, fmt.Errorf("%q has no host", raw)
+	}
+	if u.RawQuery != "" || u.Fragment != "" {
+		return nil, fmt.Errorf("%q must not contain a query or fragment", raw)
+	}
+	u.Path = strings.TrimSuffix(u.Path, "/")
+	return u, nil
+}
+
+// parseToolsets splits a comma-separated list. An empty value means no
+// toolsets at all, which leaves the server running with no tools.
+func parseToolsets(raw string) ([]string, error) {
+	var toolsets, unknown []string
+	for _, name := range strings.Split(raw, ",") {
+		name = strings.ToLower(strings.TrimSpace(name))
+		switch {
+		case name == "":
+			continue
+		case !slices.Contains(KnownToolsets, name):
+			unknown = append(unknown, name)
+		case !slices.Contains(toolsets, name):
+			toolsets = append(toolsets, name)
+		}
+	}
+	if len(unknown) > 0 {
+		return nil, fmt.Errorf("unknown toolset(s) %s; known: %s",
+			strings.Join(unknown, ", "), strings.Join(KnownToolsets, ", "))
+	}
+	slices.Sort(toolsets)
+	return toolsets, nil
+}
