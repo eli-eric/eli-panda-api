@@ -20,6 +20,7 @@ type CodebookHandlers struct {
 type ICodebookHandlers interface {
 	GetCodebook() echo.HandlerFunc
 	GetCodebookTree() echo.HandlerFunc
+	GetCodebookAsCsv() echo.HandlerFunc
 	GetListOfCodebooks() echo.HandlerFunc
 	CreateNewCodebook() echo.HandlerFunc
 	UpdateCodebook() echo.HandlerFunc
@@ -91,6 +92,48 @@ func (h *CodebookHandlers) GetCodebook() echo.HandlerFunc {
 	}
 }
 
+// GetCodebookAsCsv godoc
+// @Summary Export codebook as CSV
+// @Description Returns all values of the given codebook as CSV. CSV header: Name,Code,UID
+// @Tags Codebooks
+// @Produce text/csv
+// @Security BearerAuth
+// @Param codebookCode path string true "Codebook code"
+// @Success 200 "CSV file"
+// @Failure 401 "Unauthorized"
+// @Failure 404 "Codebook not found"
+// @Failure 500 "Internal server error"
+// @Router /v1/codebook/{codebookCode}/export [get]
+func (h *CodebookHandlers) GetCodebookAsCsv() echo.HandlerFunc {
+
+	return func(c echo.Context) error {
+		codebookCode := c.Param("codebookCode")
+		facilityCode := c.Get("facilityCode").(string)
+		userUID := c.Get("userUID").(string)
+		roles := c.Get("userRoles").([]string)
+
+		codebookResponse, err := h.codebookService.GetCodebook(codebookCode, "", "", exportLimit, facilityCode, &[]helpers.Filter{}, userUID, roles)
+		if err != nil {
+			log.Error().Err(err).Str("codebookCode", codebookCode).Msg("Error exporting codebook")
+			switch err {
+			case helpers.ERR_NOT_FOUND:
+				return echo.ErrNotFound
+			case helpers.ERR_UNAUTHORIZED:
+				return echo.ErrUnauthorized
+			default:
+				return echo.ErrInternalServerError
+			}
+		}
+
+		rows := make([][]string, 0, len(codebookResponse.Data))
+		for _, item := range codebookResponse.Data {
+			rows = append(rows, []string{item.Name, item.Code, item.UID})
+		}
+
+		return helpers.WriteCsvAttachment(c, strings.ToLower(codebookCode), []string{"Name", "Code", "UID"}, rows)
+	}
+}
+
 // GetCodebookTree godoc
 // @Summary Get codebook tree
 // @Description Returns codebook tree structure for the given codebook code.
@@ -127,6 +170,9 @@ func (h *CodebookHandlers) GetCodebookTree() echo.HandlerFunc {
 
 const autocompleteMaxLimit int = 5000
 const autocompleteDefaultLimit int = 10
+
+// exportLimit fetches every value of a codebook for CSV export.
+const exportLimit int = 1_000_000
 
 // GetListOfCodebooks godoc
 // @Summary Get list of codebooks

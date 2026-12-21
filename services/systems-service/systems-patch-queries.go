@@ -58,6 +58,25 @@ func duplicateCodeGuardCypher(params map[string]interface{}, plan *patchPlan, ca
 		`, carry, duplicateSystemCodeMarker)
 }
 
+// hasChildrenMarker is the apoc.util.validate message raised when clearing isTreeNode on a
+// system that has non-deleted children.
+const hasChildrenMarker = "TREE_NODE_HAS_CHILDREN"
+
+// clearTreeNodeGuardCypher re-checks, inside the locked write, that a plan clearing
+// isTreeNode targets a system without live children (a child may have been added since
+// the pre-check). Empty unless the plan sets isTreeNode to false.
+func clearTreeNodeGuardCypher(plan *patchPlan, carry string) string {
+	if plan == nil {
+		return ""
+	}
+	if v, ok := plan.scalars["isTreeNode"].(bool); !ok || v {
+		return ""
+	}
+	return fmt.Sprintf(`WITH %s
+		CALL apoc.util.validate(exists((s)-[:HAS_SUBSYSTEM]->(:System{deleted: false})), '%s', [])
+		`, carry, hasChildrenMarker)
+}
+
 // tokenCondition renders the optimistic-concurrency WHERE clause for alias s against the
 // token read before the write. A legacy system without lastUpdateTime matches IS NULL.
 func tokenCondition(params map[string]interface{}, token *time.Time) string {
@@ -142,7 +161,8 @@ func PatchSystemQuery(uid, facilityCode, userUID string, token *time.Time, syste
 	REMOVE s._patchLock
 	WITH s, u, f
 	WHERE ` + tokenCondition(params, token) + `
-	` + duplicateCodeGuardCypher(params, systemPlan, "s, u, f") + `WITH s, u
+	` + duplicateCodeGuardCypher(params, systemPlan, "s, u, f") +
+		clearTreeNodeGuardCypher(systemPlan, "s, u, f") + `WITH s, u
 	`
 
 	if itemPlan != nil {
@@ -213,6 +233,7 @@ func CreateSystemQuery(newUID string, parentUID *string, facilityCode, userUID s
 		params["parentUID"] = *parentUID
 		query += `MATCH (parent:System{uid: $parentUID, deleted: false})-[:BELONGS_TO_FACILITY]->(f)
 		CREATE (parent)-[:HAS_SUBSYSTEM]->(s)
+		` + helpers.MarkTreeNodeCypher("parent", "u", "CASE WHEN $outsideResponsibility THEN true ELSE null END") + `
 		WITH s, u
 		`
 	}
