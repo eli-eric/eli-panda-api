@@ -55,6 +55,7 @@ services:
       - PANDA_MCP_PORT=50010
       - PANDA_MCP_PUBLIC_URL=http://localhost:50010
       - PANDA_API_URL=http://panda-dev-api:50000
+      - PANDA_WEB_URL=http://localhost:5001
     build:
       context: ./mcp
       dockerfile: Dockerfile

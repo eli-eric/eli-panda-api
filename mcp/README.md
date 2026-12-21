@@ -3,10 +3,31 @@
 MCP server that lets Claude and ChatGPT read PANDA data as the signed-in user.
 Jira epic: [BSD-17](https://eli-eric.atlassian.net/browse/BSD-17).
 
-> **Status: work in progress.** No tools yet and no Entra sign-in
+> **Status: work in progress.** Systems tools are in; search, catalogue,
+> locations and codebooks follow. No Entra sign-in yet
 > ([BSD-19](https://eli-eric.atlassian.net/browse/BSD-19)); for development
 > there is a [local-only dev sign-in](#local-dev-sign-in). Run it only locally
 > until Entra sign-in lands.
+
+## Tools
+
+All tools are read-only and call the PANDA API as the signed-in user.
+
+| Toolset | Tool | What it does | PANDA role |
+| --- | --- | --- | --- |
+| `systems` | `systems_search` | Find systems by text, code, zone, location, type, level or parent; paged | `systems-view` |
+| | `system_get` | One system by UID or EUN: details, path from the top, installed item, counts | `systems-view` |
+| | `system_children` | Direct subsystems, up to 100 | `systems-view` |
+| | `system_history` | Changes, newest first, optionally since a date; not who made them, and changes to people or notes without values | `systems-view` |
+| | `system_relationships` | Linked systems by name, incoming and outgoing, up to 100 | `systems-view` |
+| | `system_spare_parts` | Spare parts, what the system is a spare for (up to 100 each), coverage | `systems-view` |
+
+Tools return whitelisted fields only. Prices, currencies, order numbers,
+item notes, the people responsible for a system and who changed it are
+never decoded, let alone passed on.
+
+Each tool answers with a one-line summary, which says when a list was cut
+off and how to get the rest, followed by the result as JSON.
 
 ## How it fits
 
@@ -82,6 +103,7 @@ listed at once.
 | `PANDA_MCP_PORT` | `50010` | HTTP port. |
 | `PANDA_MCP_PUBLIC_URL` | `http://localhost:<port>` | Address clients use to reach the service. Becomes the OAuth resource identifier with BSD-19. |
 | `PANDA_MCP_API_TIMEOUT` | `10s` | Timeout for each call to the PANDA API. |
+| `PANDA_WEB_URL` | none | PANDA web app, e.g. `https://panda.eli-laser.eu`. Results link to their page there; without it they carry no links. |
 | `PANDA_MCP_TOOLSETS` | `search,systems,catalogue,locations,codebooks` | Enabled toolsets. Known names: those plus `orders`, `publications`. Set but empty means no tools. |
 | `PANDA_MCP_PROFILE_<CLIENT>` | none | Narrows the toolsets for one AI client, e.g. `PANDA_MCP_PROFILE_CHATGPT=search,systems`. Set but empty gives that client no tools. |
 | `PANDA_MCP_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |

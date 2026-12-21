@@ -16,9 +16,19 @@ import (
 // maxResponseBytes caps how much of an API response is read.
 const maxResponseBytes = 10 << 20
 
-// ErrUnauthorized means the API rejected the token: it is invalid, expired,
-// from another environment, or belongs to a disabled user.
-var ErrUnauthorized = errors.New("panda api: token rejected")
+// Errors for API answers that tools report to the user.
+var (
+	// ErrUnauthorized means the API rejected the token: it is invalid,
+	// expired, from another environment, or belongs to a disabled user.
+	ErrUnauthorized = errors.New("panda api: token rejected")
+	// ErrForbidden means the user lacks the PANDA role for the request.
+	ErrForbidden = errors.New("panda api: not allowed for this user")
+	// ErrNotFound means the requested record doesn't exist.
+	ErrNotFound = errors.New("panda api: not found")
+	// ErrServerError means the API answered with a 5xx status. Some
+	// endpoints answer an unknown UID this way instead of with 404.
+	ErrServerError = errors.New("panda api: server error")
+)
 
 // Client calls the PANDA REST API.
 type Client struct {
@@ -98,6 +108,12 @@ func (c *Client) getJSON(ctx context.Context, path string, query url.Values, tok
 	switch {
 	case resp.StatusCode == http.StatusUnauthorized:
 		return ErrUnauthorized
+	case resp.StatusCode == http.StatusForbidden:
+		return ErrForbidden
+	case resp.StatusCode == http.StatusNotFound:
+		return ErrNotFound
+	case resp.StatusCode >= http.StatusInternalServerError:
+		return fmt.Errorf("%w: GET %s: status %d", ErrServerError, path, resp.StatusCode)
 	case resp.StatusCode != http.StatusOK:
 		return fmt.Errorf("panda api: GET %s: status %d", path, resp.StatusCode)
 	}

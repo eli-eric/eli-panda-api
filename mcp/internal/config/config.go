@@ -41,6 +41,9 @@ type Config struct {
 	APIURL *url.URL
 	// APITimeout limits every call to the PANDA REST API.
 	APITimeout time.Duration
+	// WebURL is the base URL of the PANDA web app, used to link results to
+	// their page. Nil means results carry no links.
+	WebURL *url.URL
 	// Toolsets are the enabled toolset names, sorted.
 	Toolsets []string
 	// ClientProfiles maps an AI client name to the toolsets that client may
@@ -113,6 +116,14 @@ func FromEnv(env map[string]string) (*Config, error) {
 		errs = append(errs, fmt.Errorf("PANDA_MCP_PUBLIC_URL: %w", err))
 	} else {
 		cfg.PublicURL = u
+	}
+
+	if raw := get("PANDA_WEB_URL"); raw != "" {
+		if u, err := parseHTTPURL(raw); err != nil {
+			errs = append(errs, fmt.Errorf("PANDA_WEB_URL: %w", err))
+		} else {
+			cfg.WebURL = u
+		}
 	}
 
 	cfg.APITimeout = defaultAPITimeout

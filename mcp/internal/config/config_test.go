@@ -21,6 +21,7 @@ func TestFromEnv_Defaults(t *testing.T) {
 	assert.Equal(t, 10*time.Second, cfg.APITimeout)
 	assert.Equal(t, []string{"catalogue", "codebooks", "locations", "search", "systems"}, cfg.Toolsets)
 	assert.Empty(t, cfg.ClientProfiles)
+	assert.Nil(t, cfg.WebURL, "no links unless PANDA_WEB_URL is set")
 	assert.Equal(t, zerolog.InfoLevel, cfg.LogLevel)
 }
 
@@ -32,8 +33,11 @@ func TestFromEnv_AllValues(t *testing.T) {
 		"PANDA_MCP_API_TIMEOUT": "3s",
 		"PANDA_MCP_TOOLSETS":    " Systems , search,systems ",
 		"PANDA_MCP_LOG_LEVEL":   "DEBUG",
+		"PANDA_WEB_URL":         "https://panda.eli-laser.eu/",
 	})
 	require.NoError(t, err)
+
+	assert.Equal(t, "https://panda.eli-laser.eu", cfg.WebURL.String())
 
 	assert.Equal(t, 8080, cfg.Port)
 	assert.Equal(t, "https://mcp.dev.panda.eli-beams.eu", cfg.PublicURL.String())
@@ -77,6 +81,7 @@ func TestFromEnv_ReportsAllErrors(t *testing.T) {
 		"PANDA_MCP_PROFILE_CHATGPT": "orders,hr",
 		"PANDA_MCP_PROFILE_":        "search",
 		"PANDA_MCP_LOG_LEVEL":       "loud",
+		"PANDA_WEB_URL":             "panda.eli-laser.eu",
 	})
 	require.Error(t, err)
 
@@ -89,6 +94,7 @@ func TestFromEnv_ReportsAllErrors(t *testing.T) {
 		"PANDA_MCP_PROFILE_CHATGPT: unknown toolset(s) hr",
 		`PANDA_MCP_PROFILE_: client name ""`,
 		"PANDA_MCP_LOG_LEVEL",
+		"PANDA_WEB_URL",
 	} {
 		assert.Contains(t, err.Error(), want)
 	}
