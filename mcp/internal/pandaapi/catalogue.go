@@ -18,7 +18,8 @@ type CatalogueProperty struct {
 }
 
 // CatalogueItem is an item of the equipment catalogue. Images and who last
-// changed it are not decoded.
+// changed it are not decoded. The API doesn't return ManufacturerNumber
+// yet: its item queries leave it out.
 type CatalogueItem struct {
 	UID                string              `json:"uid"`
 	Name               string              `json:"name"`
@@ -40,8 +41,9 @@ type CatalogueItemsPage struct {
 
 // CatalogueQuery selects catalogue items.
 type CatalogueQuery struct {
-	// Text matches name, description, catalogue number, supplier and
-	// property values.
+	// Text matches name, description, catalogue number and supplier. The
+	// API means to match property values too, but its query looks for the
+	// wrong node label, so they never match.
 	Text string
 	// CategoryUID includes the category's subcategories.
 	CategoryUID string
