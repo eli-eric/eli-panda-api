@@ -10,6 +10,9 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/rs/zerolog"
+
+	"panda/mcp/internal/identity"
+	"panda/mcp/internal/toolset"
 )
 
 // instructions tell the model what the server is for. Clients may show them to
@@ -33,21 +36,30 @@ type Options struct {
 	API Pinger
 	// Logger receives the access log.
 	Logger zerolog.Logger
+	// Policy decides which tools each caller sees. Nil means no tools.
+	Policy *toolset.Policy
+	// Authenticate signs in requests to /mcp and puts the caller's identity
+	// into the request context (see package identity). Nil means no sign-in:
+	// callers have no identity and see no tools. Sign-in comes with BSD-19.
+	Authenticate func(http.Handler) http.Handler
 }
 
-// NewMCPServer creates the MCP server. It has no tools yet: toolsets are
-// registered by BSD-18 and the tool tasks.
-func NewMCPServer(version string) *mcp.Server {
-	return mcp.NewServer(&mcp.Implementation{
+// NewMCPServer creates an MCP server with the given tools.
+func NewMCPServer(version string, tools []toolset.Tool) *mcp.Server {
+	server := mcp.NewServer(&mcp.Implementation{
 		Name:    "panda-mcp",
 		Title:   "ELI PANDA",
 		Version: version,
 	}, &mcp.ServerOptions{
 		Instructions: instructions,
-		// Advertise tools even while none are registered, and leave out the
+		// Advertise tools even when the caller may see none, and leave out the
 		// logging capability, which is deprecated as of 2026-07-28.
 		Capabilities: &mcp.ServerCapabilities{Tools: &mcp.ToolCapabilities{}},
 	})
+	for _, tool := range tools {
+		tool.AddTo(server)
+	}
+	return server
 }
 
 // NewHandler returns the HTTP handler of the service:
@@ -56,15 +68,23 @@ func NewMCPServer(version string) *mcp.Server {
 //   - /healthz: liveness, always 200 while the process serves requests
 //   - /readyz: readiness, 200 only when the PANDA REST API is reachable
 func NewHandler(opts Options) http.Handler {
-	mcpServer := NewMCPServer(opts.Version)
+	servers := newServerPool(opts.Version)
+
+	// In stateless mode the SDK asks for a server on every request, so each
+	// caller gets a server holding exactly the tools it may see. Tools it may
+	// not see aren't registered and fail like unknown tools.
+	getServer := func(r *http.Request) *mcp.Server {
+		return servers.get(opts.Policy.ToolsFor(identity.FromContext(r.Context())))
+	}
 
 	// Stateless serves protocol 2026-07-28 and still answers 2025-11-25
 	// clients on the same endpoint. JSON responses instead of SSE streams keep
 	// reverse proxies simple; no tool needs streaming.
-	mcpHandler := mcp.NewStreamableHTTPHandler(
-		func(*http.Request) *mcp.Server { return mcpServer },
-		&mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true},
-	)
+	var mcpHandler http.Handler = mcp.NewStreamableHTTPHandler(getServer,
+		&mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
+	if opts.Authenticate != nil {
+		mcpHandler = opts.Authenticate(mcpHandler)
+	}
 
 	mux := http.NewServeMux()
 	mux.Handle("/mcp", originProtection().Handler(mcpHandler))
