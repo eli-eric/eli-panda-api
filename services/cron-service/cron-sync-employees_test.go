@@ -1,6 +1,7 @@
 package cronservice
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -9,7 +10,7 @@ import (
 	"panda/apigateway/services/testsetup"
 
 	"github.com/google/uuid"
-	"github.com/neo4j/neo4j-go-driver/v4/neo4j"
+	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -18,19 +19,21 @@ import (
 
 type syncFixture struct {
 	t       *testing.T
-	session neo4j.Session
+	session neo4j.SessionWithContext
 	id      string
 }
 
 func newSyncFixture(t *testing.T) *syncFixture {
+	ctx := context.Background()
 	t.Helper()
+	// closed in t.Cleanup below: the fixture keeps using the session after this returns
 	session, err := helpers.NewNeo4jSession(testsetup.TestDriver)
 	assert.NoError(t, err)
 
 	f := &syncFixture{t: t, session: session, id: "test-sync-" + uuid.New().String()[:8]}
 	t.Cleanup(func() {
 		f.run(`MATCH (n) WHERE (n:Employee AND n.employeeNumber STARTS WITH $id) OR (n:User AND n.uid STARTS WITH $id) DETACH DELETE n`, nil)
-		session.Close()
+		session.Close(ctx)
 	})
 	return f
 }

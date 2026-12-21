@@ -1,6 +1,7 @@
 package systemsService
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"math"
@@ -12,7 +13,7 @@ import (
 	"panda/apigateway/services/systems-service/models"
 
 	"github.com/google/uuid"
-	"github.com/neo4j/neo4j-go-driver/v4/neo4j"
+	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 )
 
 var (
@@ -33,11 +34,18 @@ func mapWriteError(err error) error {
 	if err != nil && strings.Contains(err.Error(), duplicateSystemCodeMarker) {
 		return helpers.ERR_DUPLICATE_SYSTEM_CODE
 	}
+	if err != nil && strings.Contains(err.Error(), hasChildrenMarker) {
+		return errClearTreeNodeWithChildren()
+	}
 	return err
 }
 
 func validationErr(format string, args ...interface{}) error {
 	return &ValidationError{Msg: fmt.Sprintf(format, args...)}
+}
+
+func errClearTreeNodeWithChildren() error {
+	return validationErr("isTreeNode cannot be set to false while the system has subsystems")
 }
 
 var systemLevels = map[string]struct{}{
@@ -102,12 +110,13 @@ func tokensEqual(a, b *time.Time) bool {
 }
 
 func (svc *SystemsService) GetSystemDetail(uid string, facilityCode string) (models.SystemDetail, error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
-	defer session.Close()
+	defer session.Close(ctx)
 	return svc.getSystemDetail(session, uid, facilityCode)
 }
 
-func (svc *SystemsService) getSystemDetail(session neo4j.Session, uid, facilityCode string) (models.SystemDetail, error) {
+func (svc *SystemsService) getSystemDetail(session neo4j.SessionWithContext, uid, facilityCode string) (models.SystemDetail, error) {
 	detail, err := helpers.GetNeo4jSingleRecordAndMapToStruct[models.SystemDetail](session, GetSystemDetailQuery(uid, facilityCode))
 	if errors.Is(err, helpers.ERR_NO_ROWS) {
 		return detail, helpers.ERR_NOT_FOUND
@@ -153,7 +162,7 @@ func (svc *SystemsService) outsideResponsibilityByUID(userUID string, uids ...st
 	return result, nil
 }
 
-func (svc *SystemsService) resolveRefs(session neo4j.Session, spec codebookRelSpec, uids []string, facilityCode string) ([]models.CodebookRef, error) {
+func (svc *SystemsService) resolveRefs(session neo4j.SessionWithContext, spec codebookRelSpec, uids []string, facilityCode string) ([]models.CodebookRef, error) {
 	if len(uids) == 0 {
 		return []models.CodebookRef{}, nil
 	}
@@ -177,7 +186,7 @@ func (svc *SystemsService) resolveRefs(session neo4j.Session, spec codebookRelSp
 }
 
 // planSingleRef diffs one {uid}|null codebook field and adds the relation + change to the plan.
-func (svc *SystemsService) planSingleRef(session neo4j.Session, facilityCode string, plan *patchPlan, spec codebookRelSpec, patch *models.Optional[models.UIDRef], current *models.CodebookRef) error {
+func (svc *SystemsService) planSingleRef(session neo4j.SessionWithContext, facilityCode string, plan *patchPlan, spec codebookRelSpec, patch *models.Optional[models.UIDRef], current *models.CodebookRef) error {
 	if patch == nil {
 		return nil
 	}
@@ -213,7 +222,7 @@ func employeesToRefs(list []models.EmployeeRef) []models.EmployeeRef {
 	return list
 }
 
-func (svc *SystemsService) planRefList(session neo4j.Session, facilityCode string, plan *patchPlan, spec codebookRelSpec, patch *[]models.UIDRef, current []models.EmployeeRef) error {
+func (svc *SystemsService) planRefList(session neo4j.SessionWithContext, facilityCode string, plan *patchPlan, spec codebookRelSpec, patch *[]models.UIDRef, current []models.EmployeeRef) error {
 	if patch == nil {
 		return nil
 	}
@@ -255,7 +264,7 @@ func planOptString(plan *patchPlan, field string, patch *models.Optional[string]
 	}
 }
 
-func (svc *SystemsService) buildSystemPlan(session neo4j.Session, current *models.SystemDetail, f *models.PatchSystemFields, facilityCode string) (*patchPlan, error) {
+func (svc *SystemsService) buildSystemPlan(session neo4j.SessionWithContext, current *models.SystemDetail, f *models.PatchSystemFields, facilityCode string) (*patchPlan, error) {
 	plan := newPatchPlan()
 
 	if f.Name != nil {
@@ -346,10 +355,29 @@ func (svc *SystemsService) buildSystemPlan(session neo4j.Session, current *model
 		}
 	}
 
+	if err := planTreeNode(plan, f.IsTreeNode, current); err != nil {
+		return nil, err
+	}
+
 	return plan, nil
 }
 
-func (svc *SystemsService) buildItemPlan(session neo4j.Session, facilityCode string, item *models.SystemDetailPhysicalItem, f *models.PatchPhysicalItemFields) (*patchPlan, error) {
+// planTreeNode diffs the isTreeNode flag. Re-sending the current value is a no-op (even
+// false on an unflagged system with children, i.e. pre-migration data). Clearing a set flag
+// is refused while the system has non-deleted children.
+func planTreeNode(plan *patchPlan, patch *bool, current *models.SystemDetail) error {
+	if patch == nil || *patch == current.IsTreeNode {
+		return nil
+	}
+	if !*patch && current.Statistics.DirectSubsystemsCount > 0 {
+		return errClearTreeNodeWithChildren()
+	}
+	plan.changes = helpers.AppendIfChanged(plan.changes, "isTreeNode", helpers.ChangeTypeBoolean, current.IsTreeNode, *patch)
+	plan.scalars["isTreeNode"] = *patch
+	return nil
+}
+
+func (svc *SystemsService) buildItemPlan(session neo4j.SessionWithContext, facilityCode string, item *models.SystemDetailPhysicalItem, f *models.PatchPhysicalItemFields) (*patchPlan, error) {
 	plan := newPatchPlan()
 	planOptString(plan, "serialNumber", f.SerialNumber, item.SerialNumber)
 	planOptString(plan, "notes", f.Notes, item.Notes)
@@ -363,7 +391,7 @@ func (svc *SystemsService) buildItemPlan(session neo4j.Session, facilityCode str
 }
 
 // writePatch executes the plans guarded by the token read in current and returns fresh detail.
-func (svc *SystemsService) writePatch(session neo4j.Session, current *models.SystemDetail, facilityCode, userUID string, systemPlan, itemPlan *patchPlan, changes []helpers.ChangeEntry) (models.SystemDetail, error) {
+func (svc *SystemsService) writePatch(session neo4j.SessionWithContext, current *models.SystemDetail, facilityCode, userUID string, systemPlan, itemPlan *patchPlan, changes []helpers.ChangeEntry) (models.SystemDetail, error) {
 	outside, err := svc.isOutsideResponsibility(current.UID, userUID)
 	if err != nil {
 		return models.SystemDetail{}, err
@@ -380,7 +408,7 @@ func (svc *SystemsService) writePatch(session neo4j.Session, current *models.Sys
 }
 
 // loadForPatch reads the current detail and checks the client token (when sent).
-func (svc *SystemsService) loadForPatch(session neo4j.Session, uid, facilityCode string, token models.PatchToken) (models.SystemDetail, error) {
+func (svc *SystemsService) loadForPatch(session neo4j.SessionWithContext, uid, facilityCode string, token models.PatchToken) (models.SystemDetail, error) {
 	current, err := svc.getSystemDetail(session, uid, facilityCode)
 	if err != nil {
 		return current, err
@@ -392,11 +420,15 @@ func (svc *SystemsService) loadForPatch(session neo4j.Session, uid, facilityCode
 }
 
 func (svc *SystemsService) PatchSystem(uid, facilityCode, userUID string, f *models.PatchSystemFields) (models.SystemDetail, error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
-	defer session.Close()
+	defer session.Close(ctx)
 
 	current, err := svc.loadForPatch(session, uid, facilityCode, f.Token)
 	if err != nil {
+		return current, err
+	}
+	if err := svc.validateLevelUnderParent(session, &current, f, facilityCode); err != nil {
 		return current, err
 	}
 	plan, err := svc.buildSystemPlan(session, &current, f, facilityCode)
@@ -409,9 +441,43 @@ func (svc *SystemsService) PatchSystem(uid, facilityCode, userUID string, f *mod
 	return svc.writePatch(session, &current, facilityCode, userUID, plan, nil, plan.changes)
 }
 
+// validateLevelUnderParent applies the create rules to a level change: the new level
+// must be an allowed child level of the parent. Unchanged levels are never re-checked.
+func (svc *SystemsService) validateLevelUnderParent(session neo4j.SessionWithContext, current *models.SystemDetail, f *models.PatchSystemFields, facilityCode string) error {
+	if f.SystemLevel == nil || f.SystemLevel.Value == nil || current.ParentUID == nil {
+		return nil
+	}
+	level := *f.SystemLevel.Value
+	if current.SystemLevel != nil && *current.SystemLevel == level {
+		return nil
+	}
+	parentLevel, err := svc.parentLevel(session, current, facilityCode)
+	if err != nil {
+		return err
+	}
+	if !isAllowedChildLevel(parentLevel, level) {
+		return validationErr("systemLevel %s is not allowed under %s", level, *parentLevel)
+	}
+	return nil
+}
+
+// parentLevel reads the direct parent's level from the loaded path, falling back to
+// loading the parent when the path does not end with it.
+func (svc *SystemsService) parentLevel(session neo4j.SessionWithContext, current *models.SystemDetail, facilityCode string) (*string, error) {
+	if n := len(current.ParentPath); n > 0 && current.ParentPath[n-1].UID == *current.ParentUID {
+		return current.ParentPath[n-1].SystemLevel, nil
+	}
+	parent, err := svc.getSystemDetail(session, *current.ParentUID, facilityCode)
+	if err != nil {
+		return nil, err
+	}
+	return parent.SystemLevel, nil
+}
+
 func (svc *SystemsService) PatchSystemPhysicalItem(uid, facilityCode, userUID string, f *models.PatchPhysicalItemFields) (models.SystemDetail, error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
-	defer session.Close()
+	defer session.Close(ctx)
 
 	current, err := svc.loadForPatch(session, uid, facilityCode, f.Token)
 	if err != nil {
@@ -463,10 +529,12 @@ func inheritFromParent(f *models.PatchSystemFields, parent *models.SystemDetail)
 	}
 }
 
-// CreateSystem creates a root system or a child of f.ParentUID with the given fields.
+// CreateSystem creates a root system or a child of f.ParentUID with the given fields. A parent
+// not yet flagged isTreeNode is flagged (and audited) in the same transaction.
 func (svc *SystemsService) CreateSystem(facilityCode, userUID string, f *models.CreateSystemFields) (models.SystemDetail, error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
-	defer session.Close()
+	defer session.Close(ctx)
 
 	fields := &f.Fields
 	if fields.Name == nil || strings.TrimSpace(*fields.Name) == "" {
@@ -508,21 +576,27 @@ func (svc *SystemsService) CreateSystem(facilityCode, userUID string, f *models.
 	return svc.getSystemDetail(session, newUID, facilityCode)
 }
 
-// CreateSubsystem creates a child of parentUID; responsible/location/zone are inherited.
+// CreateSubsystem creates a child of parentUID; responsible/location/zone are inherited and
+// the parent becomes a tree node.
 func (svc *SystemsService) CreateSubsystem(parentUID, facilityCode, userUID string, req *models.CreateSubsystemRequest) (models.SystemDetail, error) {
 	name, level := req.Name, req.SystemLevel
 	return svc.CreateSystem(facilityCode, userUID, &models.CreateSystemFields{
 		ParentUID: &parentUID,
-		Fields:    models.PatchSystemFields{Name: &name, SystemLevel: &models.Optional[string]{Value: &level}},
+		Fields: models.PatchSystemFields{
+			Name:        &name,
+			SystemLevel: &models.Optional[string]{Value: &level},
+			IsTreeNode:  req.IsTreeNode,
+		},
 	})
 }
 
 // GenerateSystemCode generates a code from the system's current type/zone/location/parent and
 // saves it through the regular PATCH path (token check, uniqueness, audit).
 func (svc *SystemsService) GenerateSystemCode(uid, facilityCode, userUID string, token models.PatchToken) (models.SystemDetail, error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
 	current, err := svc.loadForPatch(session, uid, facilityCode, token)
-	session.Close()
+	session.Close(ctx)
 	if err != nil {
 		return current, err
 	}
@@ -573,7 +647,7 @@ type relationshipChangeValue struct {
 }
 
 // relationshipAudits builds both audit sides for an add (added=true) or removal of (from)-[relType]->(to).
-func (svc *SystemsService) relationshipAudits(session neo4j.Session, fromUID, relType, toUID, userUID string, added bool) (relationshipSideAudit, relationshipSideAudit, error) {
+func (svc *SystemsService) relationshipAudits(session neo4j.SessionWithContext, fromUID, relType, toUID, userUID string, added bool) (relationshipSideAudit, relationshipSideAudit, error) {
 	from, err := helpers.GetNeo4jSingleRecordAndMapToStruct[systemNameRef](session, systemNameQuery(fromUID))
 	if err != nil {
 		return relationshipSideAudit{}, relationshipSideAudit{}, err
@@ -606,11 +680,12 @@ func (svc *SystemsService) relationshipAudits(session neo4j.Session, fromUID, re
 }
 
 func (svc *SystemsService) DeleteRelationship(fromUID, relType, toUID, facilityCode, userUID string) error {
+	ctx := context.Background()
 	if _, ok := EditableRelationshipTypes[relType]; !ok {
 		return validationErr("relationship type %s cannot be removed", relType)
 	}
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
-	defer session.Close()
+	defer session.Close(ctx)
 
 	exists, err := helpers.GetNeo4jSingleRecordSingleValue[bool](session, RelationshipExistsQuery(fromUID, relType, toUID))
 	if err != nil {
@@ -631,8 +706,9 @@ func (svc *SystemsService) DeleteRelationship(fromUID, relType, toUID, facilityC
 }
 
 func (svc *SystemsService) GetSystemSpareParts(uid, facilityCode string) (models.SystemSparePartsResponse, error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
-	defer session.Close()
+	defer session.Close(ctx)
 	result, err := helpers.GetNeo4jSingleRecordAndMapToStruct[models.SystemSparePartsResponse](session, GetSystemSparePartsQuery(uid, facilityCode))
 	if errors.Is(err, helpers.ERR_NO_ROWS) {
 		return result, helpers.ERR_NOT_FOUND
@@ -654,8 +730,9 @@ func (svc *SystemsService) GetSystemSpareParts(uid, facilityCode string) (models
 }
 
 func (svc *SystemsService) GetPhysicalItemCatalogueProperties(itemUID, facilityCode string) (models.PhysicalItemCatalogueProperties, error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
-	defer session.Close()
+	defer session.Close(ctx)
 	raw, err := helpers.GetNeo4jSingleRecordAndMapToStruct[models.RawPhysicalItemProperties](session, GetPhysicalItemRawPropertiesQuery(itemUID, facilityCode))
 	if errors.Is(err, helpers.ERR_NO_ROWS) {
 		return models.PhysicalItemCatalogueProperties{}, helpers.ERR_NOT_FOUND
@@ -667,8 +744,9 @@ func (svc *SystemsService) GetPhysicalItemCatalogueProperties(itemUID, facilityC
 }
 
 func (svc *SystemsService) GetPhysicalItemOrders(itemUID, facilityCode string) (models.PhysicalItemOrders, error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
-	defer session.Close()
+	defer session.Close(ctx)
 	result, err := helpers.GetNeo4jSingleRecordAndMapToStruct[models.PhysicalItemOrders](session, GetPhysicalItemOrdersQuery(itemUID, facilityCode))
 	if errors.Is(err, helpers.ERR_NO_ROWS) {
 		return result, helpers.ERR_NOT_FOUND

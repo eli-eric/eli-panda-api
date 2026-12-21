@@ -1,6 +1,7 @@
 package securityService
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,12 +16,12 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/golang-jwt/jwt"
-	"github.com/neo4j/neo4j-go-driver/v4/neo4j"
+	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 	"golang.org/x/crypto/bcrypt"
 )
 
 type SecurityService struct {
-	neo4jDriver *neo4j.Driver
+	neo4jDriver *neo4j.DriverWithContext
 	jwtSecret   string
 }
 
@@ -39,16 +40,18 @@ type ISecurityService interface {
 }
 
 // Create new security service instance
-func NewSecurityService(settings *config.Config, driver *neo4j.Driver) ISecurityService {
+func NewSecurityService(settings *config.Config, driver *neo4j.DriverWithContext) ISecurityService {
 
 	return &SecurityService{neo4jDriver: driver, jwtSecret: settings.JwtSecret}
 }
 
 func (svc *SecurityService) AuthenticateByUsernameAndPassword(username string, password string) (authUser models.UserAuthInfo, err error) {
+	ctx := context.Background()
 
 	// Open a new Session
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	//the user has to be enabled and has at least one role
 	authUser, err = helpers.GetNeo4jSingleRecordAndMapToStruct[models.UserAuthInfo](session, UserWithRolesAndFailityQuery(username))
@@ -96,7 +99,9 @@ func (svc *SecurityService) AuthenticateByUsernameAndPassword(username string, p
 }
 
 func (svc *SecurityService) GetUsersCodebook(facilityCode string) (result []codebookModels.Codebook, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := GetUsersCodebookQuery(facilityCode)
 	result, err = helpers.GetNeo4jArrayOfNodes[codebookModels.Codebook](session, query)
@@ -105,7 +110,9 @@ func (svc *SecurityService) GetUsersCodebook(facilityCode string) (result []code
 }
 
 func (svc *SecurityService) GetUsersAutocompleteCodebook(searchText string, limit int, facilityCode string) (result []codebookModels.Codebook, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := GetUsersAutocompleteCodebookQuery(searchText, limit, facilityCode)
 	result, err = helpers.GetNeo4jArrayOfNodes[codebookModels.Codebook](session, query)
@@ -114,7 +121,9 @@ func (svc *SecurityService) GetUsersAutocompleteCodebook(searchText string, limi
 }
 
 func (svc *SecurityService) GetTeamsAutocompleteCodebook(searchText string, limit int, facilityCode string) (result []codebookModels.Codebook, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := GetTeamsAutocompleteCodebookQuery(searchText, limit, facilityCode)
 	result, err = helpers.GetNeo4jArrayOfNodes[codebookModels.Codebook](session, query)
@@ -123,7 +132,9 @@ func (svc *SecurityService) GetTeamsAutocompleteCodebook(searchText string, limi
 }
 
 func (svc *SecurityService) GetContactPersonRolesAutocompleteCodebook(searchText string, limit int, facilityCode string) (result []codebookModels.Codebook, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := GetContactPersonRolesAutocompleteCodebookQuery(searchText, limit, facilityCode)
 	result, err = helpers.GetNeo4jArrayOfNodes[codebookModels.Codebook](session, query)
@@ -132,6 +143,7 @@ func (svc *SecurityService) GetContactPersonRolesAutocompleteCodebook(searchText
 }
 
 func (svc *SecurityService) ChangeUserPassword(userName string, userUID string, passwords *models.ChangePasswordRequest) (err error) {
+	ctx := context.Background()
 
 	//check the old password first
 	_, err = svc.AuthenticateByUsernameAndPassword(userName, passwords.OldPassword)
@@ -143,6 +155,7 @@ func (svc *SecurityService) ChangeUserPassword(userName string, userUID string, 
 		if err == nil {
 			newPasswordHash := string(newHashBytes)
 			session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+			defer session.Close(ctx)
 
 			_, err := helpers.WriteNeo4jAndReturnSingleValue[string](session, ChangeUserPasswordQuery(userUID, newPasswordHash))
 			return err
@@ -153,7 +166,9 @@ func (svc *SecurityService) ChangeUserPassword(userName string, userUID string, 
 }
 
 func (svc *SecurityService) SetUserEnabled(userUID string, isEnabled bool) (updatedUserUID string, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	updatedUserUID, err = helpers.WriteNeo4jAndReturnSingleValue[string](session, SetUserEnabledQuery(userUID, isEnabled))
 
@@ -161,7 +176,9 @@ func (svc *SecurityService) SetUserEnabled(userUID string, isEnabled bool) (upda
 }
 
 func (svc *SecurityService) GetEmployeesAutocompleteCodebook(searchText string, limit int, facilityCode string, filter *[]helpers.Filter, isAdmin bool) (result []codebookModels.Codebook, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	getAllEmployees := false
 
@@ -184,7 +201,9 @@ func (svc *SecurityService) GetEmployeesAutocompleteCodebook(searchText string, 
 
 // get all employess with flag isProcurementer = true
 func (svc *SecurityService) GetProcurementersCodebook(facilityCode string) (result []codebookModels.Codebook, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := GetEmployeesAutocompleteCodebookQuery("", 100, facilityCode, false, EMPLOYEE_FLAG_PROCUREMENTER)
 	result, err = helpers.GetNeo4jArrayOfNodes[codebookModels.Codebook](session, query)
@@ -193,9 +212,11 @@ func (svc *SecurityService) GetProcurementersCodebook(facilityCode string) (resu
 }
 
 func (svc *SecurityService) GetUserByAzureIdToken(azureIdToken string, tenantId string) (authUser models.UserAuthInfo, err error) {
+	ctx := context.Background()
 
 	// Open a new Session
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	jwksURL := fmt.Sprintf("https://login.microsoftonline.com/%v/discovery/v2.0/keys", tenantId)
 

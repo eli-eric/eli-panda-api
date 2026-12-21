@@ -9,6 +9,7 @@ func UserWithRolesAndFailityQuery(username string) (result helpers.DatabaseQuery
 
 	result.Query = `match(u:User)-[:HAS_ROLE]->(r:Role) WHERE toLower(u.username) = $userName
 	optional match(u)-[:BELONGS_TO_FACILITY]->(f)
+	with u, f, collect(r.code) as roles
 	return {
 		uid: u.uid,
 		passwordHash: u.passwordHash, 
@@ -18,7 +19,7 @@ func UserWithRolesAndFailityQuery(username string) (result helpers.DatabaseQuery
 		facility: f.name,
 		facilityCode: f.code,
 		isEnabled: u.isEnabled,
-		roles: collect(r.code)} as userInfo`
+		roles: roles} as userInfo`
 
 	result.ReturnAlias = "userInfo"
 
