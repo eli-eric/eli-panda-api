@@ -17,13 +17,17 @@ All tools are read-only and call the PANDA API as the signed-in user.
 | --- | --- | --- | --- |
 | `systems` | `systems_search` | Find systems by text, code, zone, location, type, level or parent; paged | `systems-view` |
 | | `system_get` | One system by UID or EUN: details, path from the top, installed item, counts | `systems-view` |
-| | `system_children` | Direct subsystems | `systems-view` |
-| | `system_history` | Changes, newest first, optionally since a date | `systems-view` |
-| | `system_relationships` | Linked systems, incoming and outgoing | `systems-view` |
-| | `system_spare_parts` | Spare parts, what the system is a spare for, coverage | `systems-view` |
+| | `system_children` | Direct subsystems, up to 100 | `systems-view` |
+| | `system_history` | Changes, newest first, optionally since a date; not who made them, and changes to people or notes without values | `systems-view` |
+| | `system_relationships` | Linked systems by name, incoming and outgoing, up to 100 | `systems-view` |
+| | `system_spare_parts` | Spare parts, what the system is a spare for (up to 100 each), coverage | `systems-view` |
 
-Tools return whitelisted fields only. Prices, currencies, order numbers and
-item notes that the API includes are never decoded, let alone passed on.
+Tools return whitelisted fields only. Prices, currencies, order numbers,
+item notes, the people responsible for a system and who changed it are
+never decoded, let alone passed on.
+
+Each tool answers with a one-line summary, which says when a list was cut
+off and how to get the rest, followed by the result as JSON.
 
 ## How it fits
 
