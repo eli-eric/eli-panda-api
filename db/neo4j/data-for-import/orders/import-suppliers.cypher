@@ -3,7 +3,7 @@ LOAD CSV WITH HEADERS FROM 'file:///var/lib/neo4j/import/suppliers.csv' AS line
  WITH line
 CALL {  
   WITH line   
-  CREATE (o:Order {uid: apoc.create.uuid(),
+  CREATE (o:Order {uid: randomUUID(),
   name: line.Name,
   shortName: line.ShortName,   
   address: line.Address,
