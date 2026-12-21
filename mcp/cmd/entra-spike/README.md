@@ -90,14 +90,44 @@ removes `/etc/nginx/conf.d/panda-mcp-dev.conf`, reloads nginx and runs
 - Resource app "PANDA MCP (dev)": scope `panda.read` under Expose an API.
   `ENTRA_APP_ID_URI` is its Application ID URI. `ENTRA_AUDIENCES` lists its
   client ID and its Application ID URI, so v1 and v2 tokens both pass.
+- The MCP URL, `https://mcp-dev.panda.eli-beams.eu/mcp`, must also be an
+  Application ID URI of the resource app. Claude sends it as the RFC 8707
+  `resource` parameter to the authorize and token endpoints. Entra answers
+  AADSTS9010010 when no app has that URI. An https URI needs a verified
+  domain in the tenant, or access token version 2.
 - Claude and ChatGPT client apps: redirect URIs on the **Web** platform. A
   confidential client on the SPA platform fails at the token exchange
   (AADSTS9002327). Each has API permission `panda.read` on the resource app,
   with admin consent or user consent allowed.
-  - Claude: `https://claude.ai/api/mcp/auth_callback`. Check Anthropic's
-    custom connector docs for the current list; it may include
-    `https://claude.com/api/mcp/auth_callback`.
+  - Claude (web, Desktop and mobile apps): `https://claude.ai/api/mcp/auth_callback`.
+    Claude Code uses a loopback redirect instead; this spike doesn't cover it.
   - ChatGPT: `https://chatgpt.com/connector_platform_oauth_redirect`.
+
+## Claude in an organization (Team, Enterprise)
+
+An Owner adds the connector once, under Organization settings → Connectors →
+Add → Custom → Web:
+- the URL;
+- "Your own OAuth client" with the client ID and secret.
+
+On Enterprise, a custom role with library management can also add it.
+Members don't add custom connectors themselves. Each member clicks Connect
+and signs in with their own Entra account, so each gets their own token. The
+connector's sign-in settings can't be edited later: to change them, remove
+it and add it again, and every member connects again.
+
+Claude requires `code_challenge_methods_supported` in the authorization
+server metadata, so it needs `SPIKE_AS_METADATA=local`. It asks for
+`offline_access` (refresh tokens) when the metadata lists it, which the local
+metadata does.
+
+Auto-connect (members connected without signing in) is out of scope:
+- Its identity-provider variant supports Okta today, not Entra.
+- Its Claude-issued variant needs an authorization server that accepts the
+  JWT bearer grant with Claude's assertions, which Entra doesn't.
+
+See Anthropic's connector docs: building/authentication,
+building/enterprise-managed-auth, custom/add-unlisted.
 
 ## Test plan
 
@@ -106,17 +136,18 @@ For each client (Claude, ChatGPT), add a custom connector with URL
 its Entra app in the connector's OAuth settings. Sign in, then ask it to run
 `whoami`.
 
-1. `SPIKE_AS_METADATA=entra`. If the client refuses before the Microsoft
-   sign-in page appears, look at the log for which paths it probed and switch
-   to `local`.
+1. Claude: `SPIKE_AS_METADATA=local` (see above). ChatGPT: try `entra`
+   first. If the client refuses before the Microsoft sign-in page appears,
+   look at the log for which paths it probed and switch to `local`.
 2. On the Microsoft sign-in page, copy the authorize URL from the address bar
    and note `scope`, `resource`, `redirect_uri`, `code_challenge_method` and
    `prompt`.
 3. Entra errors worth knowing:
-   - AADSTS9010010: the `resource` parameter (the MCP URL) doesn't match the
-     requested scope's app. Try an Application ID URI equal to the MCP URL,
-     `https://mcp-dev.panda.eli-beams.eu/mcp`. That needs `eli-beams.eu` to
-     be a verified domain in the tenant.
+   - AADSTS9010010: the `resource` parameter (the MCP URL) isn't an
+     Application ID URI of the app whose scope is requested. See Entra
+     settings above. If it persists with both URIs on the app, set
+     `ENTRA_APP_ID_URI` to the MCP URL, so scope and resource name the same
+     URI.
    - AADSTS65001: consent missing.
    - AADSTS50105: the user isn't in the assignment group.
    - AADSTS50011: the redirect URI isn't registered. The error shows the one
@@ -130,5 +161,5 @@ its Entra app in the connector's OAuth settings. Sign in, then ask it to run
    - token version, `iss`, `aud`, `azp`/`appid`, `scp`, and which username
      claim is present;
    - whether refresh works: a token expires after about 60–90 minutes, so
-     ask `whoami` again after that;
+     ask `whoami` again after that, and the log should show no new sign-in;
    - the Application ID URI that worked.
