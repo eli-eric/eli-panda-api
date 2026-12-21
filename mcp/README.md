@@ -3,9 +3,10 @@
 MCP server that lets Claude and ChatGPT read PANDA data as the signed-in user.
 Jira epic: [BSD-17](https://eli-eric.atlassian.net/browse/BSD-17).
 
-> **Status: skeleton ([BSD-25](https://eli-eric.atlassian.net/browse/BSD-25)).**
-> No sign-in and no tools yet. Run it only locally until sign-in lands
-> ([BSD-19](https://eli-eric.atlassian.net/browse/BSD-19)).
+> **Status: work in progress.** No tools yet and no Entra sign-in
+> ([BSD-19](https://eli-eric.atlassian.net/browse/BSD-19)); for development
+> there is a [local-only dev sign-in](#local-dev-sign-in). Run it only locally
+> until Entra sign-in lands.
 
 ## How it fits
 
@@ -38,6 +39,37 @@ Or as part of the local Docker stack (API + Neo4j + panda-mcp), from the repo ro
 docker compose -f docker-compose-local.yml up -d --build
 ```
 
+## Local dev sign-in
+
+Until Entra sign-in works, a developer can sign in as themselves to build and
+try tools ([BSD-32](https://eli-eric.atlassian.net/browse/BSD-32)). Every
+request then acts as that PANDA user, with that user's roles.
+
+1. Get your PANDA access token **from the same environment as
+   `PANDA_API_URL`** (each environment signs tokens with its own secret):
+   - signed in to the PANDA web app: open `/api/auth/session` on it in the same
+     browser and copy `user.apiAccessToken`, or
+   - with a PANDA username and password:
+     `curl -s -X POST http://localhost:50000/v1/authenticate -H 'Content-Type: application/json' -d '{"username":"…","password":"…"}'`
+     and copy `accessToken`.
+2. Put it in `mcp/.env` (git-ignored) as `PANDA_MCP_DEV_TOKEN=…`. It is as
+   good as your password: never commit or share it.
+3. `make run`. The log shows a `DEV SIGN-IN ACTIVE` warning with your user
+   and roles.
+4. Connect to `http://127.0.0.1:50010/mcp`, e.g.
+   `npx @modelcontextprotocol/inspector --cli http://127.0.0.1:50010/mcp --transport http --method tools/list`.
+
+Safety rules, enforced by the service:
+
+- At start-up the PANDA API checks the token (`GET /v1/getuser`); a rejected
+  token stops the service. Roles come from the API, not from reading the token.
+- `PANDA_MCP_PUBLIC_URL` must be a localhost address, or the service won't start.
+- The service listens on 127.0.0.1 only and answers requests from other
+  addresses with 403. In a container that makes it unreachable, so it can't be
+  exposed by mistake.
+
+Set `PANDA_MCP_DEV_CLIENT=chatgpt` to try a client profile locally.
+
 ## Configuration
 
 All settings come from environment variables; a `.env` file is read for local
@@ -53,6 +85,8 @@ listed at once.
 | `PANDA_MCP_TOOLSETS` | `search,systems,catalogue,locations,codebooks` | Enabled toolsets. Known names: those plus `orders`, `publications`. Set but empty means no tools. |
 | `PANDA_MCP_PROFILE_<CLIENT>` | none | Narrows the toolsets for one AI client, e.g. `PANDA_MCP_PROFILE_CHATGPT=search,systems`. Set but empty gives that client no tools. |
 | `PANDA_MCP_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
+| `PANDA_MCP_DEV_TOKEN` | none | Your PANDA access token for the [local dev sign-in](#local-dev-sign-in). Local use only. |
+| `PANDA_MCP_DEV_CLIENT` | `dev` | Client name used with the dev sign-in, e.g. `chatgpt` to try that profile. |
 
 Sign-in settings (Entra tenant, app IDs, the token-exchange secret) are added
 with BSD-19.
@@ -69,8 +103,9 @@ Three switches decide it ([BSD-18](https://eli-eric.atlassian.net/browse/BSD-18)
    one is enough. The PANDA API still checks roles on every call.
 
 A tool the caller may not see isn't listed, and calling it fails like calling
-an unknown tool. Requests without a signed-in user see no tools; until sign-in
-lands (BSD-19), that means every request.
+an unknown tool. Requests without a signed-in user see no tools; until Entra
+sign-in lands (BSD-19), that means every request unless the local dev sign-in
+is on.
 
 Every tool must be marked read-only and declare at least one PANDA role. The
 service refuses to start otherwise.
@@ -108,6 +143,7 @@ make docker-build  # panda-mcp:<git describe>
 | `internal/toolset` | Toolset names, tool definitions, the policy deciding who sees which tool |
 | `internal/tools` | The tool catalog (filled by BSD-26 to BSD-29) |
 | `internal/identity` | The signed-in user carried through a request |
+| `internal/auth` | Sign-in: the local dev sign-in now, Entra ID with BSD-19 |
 | `internal/pandaapi` | Client for the PANDA REST API |
 
 ### Adding a tool

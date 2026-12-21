@@ -100,3 +100,56 @@ func TestFromEnv_RejectsBadAPIURL(t *testing.T) {
 		assert.ErrorContains(t, err, "PANDA_API_URL", raw)
 	}
 }
+
+func TestFromEnv_DevSignIn(t *testing.T) {
+	for name, publicURL := range map[string]string{
+		"default public URL": "",
+		"localhost":          "http://localhost:50010",
+		"ipv4 loopback":      "http://127.0.0.1:50010",
+		"ipv6 loopback":      "http://[::1]:50010",
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := map[string]string{"PANDA_API_URL": "http://localhost:50000", "PANDA_MCP_DEV_TOKEN": "dev-token"}
+			if publicURL != "" {
+				env["PANDA_MCP_PUBLIC_URL"] = publicURL
+			}
+			cfg, err := FromEnv(env)
+			require.NoError(t, err)
+
+			assert.Equal(t, "dev-token", cfg.DevToken)
+			assert.Equal(t, "dev", cfg.DevClient, "default client name")
+			assert.Equal(t, "127.0.0.1:50010", cfg.ListenAddress(), "dev sign-in listens on loopback only")
+		})
+	}
+}
+
+func TestFromEnv_DevSignInRefusesNonLocalPublicURL(t *testing.T) {
+	_, err := FromEnv(map[string]string{
+		"PANDA_API_URL":        "http://localhost:50000",
+		"PANDA_MCP_PUBLIC_URL": "https://mcp.dev.panda.eli-beams.eu",
+		"PANDA_MCP_DEV_TOKEN":  "dev-token",
+	})
+	assert.ErrorContains(t, err, "PANDA_MCP_DEV_TOKEN is for local development only")
+}
+
+func TestFromEnv_DevClient(t *testing.T) {
+	cfg, err := FromEnv(map[string]string{
+		"PANDA_API_URL":        "http://localhost:50000",
+		"PANDA_MCP_DEV_TOKEN":  "dev-token",
+		"PANDA_MCP_DEV_CLIENT": "ChatGPT",
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "chatgpt", cfg.DevClient)
+
+	_, err = FromEnv(map[string]string{
+		"PANDA_API_URL":        "http://localhost:50000",
+		"PANDA_MCP_DEV_CLIENT": "chat gpt",
+	})
+	assert.ErrorContains(t, err, "PANDA_MCP_DEV_CLIENT")
+}
+
+func TestListenAddress_WithoutDevToken(t *testing.T) {
+	cfg, err := FromEnv(map[string]string{"PANDA_API_URL": "http://localhost:50000"})
+	require.NoError(t, err)
+	assert.Equal(t, ":50010", cfg.ListenAddress(), "all interfaces, as in a container")
+}
