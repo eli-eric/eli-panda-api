@@ -29,6 +29,9 @@ func TestSystemsQueryFilters(t *testing.T) {
 			SystemsQuery{Text: "pump", SystemTypeUID: "t-1"},
 			`[{"id":"systemType","value":{"uid":"t-1","name":""}},{"id":"name","value":"pump"}]`,
 		},
+		"eun": {
+			SystemsQuery{EUN: "E-1001"}, `[{"id":"eun","value":"E-1001"}]`,
+		},
 		"code, levels and within": {
 			SystemsQuery{SystemCode: "L3", SystemLevels: []string{"KEY_SYSTEMS"}, WithinUID: "p-1"},
 			`[{"id":"parentSystem","value":{"uid":"p-1","name":""}},{"id":"systemCode","value":"L3"},{"id":"systemLevel","value":["KEY_SYSTEMS"]}]`,
@@ -85,6 +88,7 @@ func TestGetJSON_StatusErrors(t *testing.T) {
 		http.StatusUnauthorized: ErrUnauthorized,
 		http.StatusForbidden:    ErrForbidden,
 		http.StatusNotFound:     ErrNotFound,
+		http.StatusBadGateway:   ErrServerError,
 	} {
 		api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			w.WriteHeader(status)
@@ -94,4 +98,37 @@ func TestGetJSON_StatusErrors(t *testing.T) {
 		assert.ErrorIs(t, err, want, status)
 		api.Close()
 	}
+}
+
+func TestSearchText(t *testing.T) {
+	for in, want := range map[string]string{
+		"pump":                      "pump",
+		"  turbo   pump ":           "turbo pump",
+		"L3-VAC-TP01":               "L3 VAC TP01",
+		`(pump) AND "turbo"~2 :*`:   "pump AND turbo 2",
+		"čerpadlo 1.5_kW":           "čerpadlo 1.5_kW",
+		"field:value OR /regex/ \\": "field value OR regex",
+		"-+&|!{}[]^\"~*?:/":         "",
+	} {
+		assert.Equal(t, want, SearchText(in), in)
+	}
+}
+
+func TestSearchSystems_CleansFullTextSearch(t *testing.T) {
+	var got url.Values
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r.URL.Query()
+		_, _ = w.Write([]byte(`{"totalCount": 0, "data": []}`))
+	}))
+	t.Cleanup(api.Close)
+	baseURL, _ := url.Parse(api.URL)
+	client := New(baseURL, time.Second)
+
+	_, err := client.SearchSystems(context.Background(), "t", SystemsQuery{Text: "L3-VAC (TP01)", Page: 1, PageSize: 10})
+	require.NoError(t, err)
+	assert.Equal(t, "L3 VAC TP01", got.Get("search"))
+
+	_, err = client.SearchSystems(context.Background(), "t", SystemsQuery{Text: "--", Page: 1, PageSize: 10})
+	require.NoError(t, err)
+	assert.False(t, got.Has("search"), "nothing searchable is not sent")
 }
