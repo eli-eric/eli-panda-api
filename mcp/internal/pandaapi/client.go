@@ -25,6 +25,9 @@ var (
 	ErrForbidden = errors.New("panda api: not allowed for this user")
 	// ErrNotFound means the requested record doesn't exist.
 	ErrNotFound = errors.New("panda api: not found")
+	// ErrServerError means the API answered with a 5xx status. Some
+	// endpoints answer an unknown UID this way instead of with 404.
+	ErrServerError = errors.New("panda api: server error")
 )
 
 // Client calls the PANDA REST API.
@@ -109,6 +112,8 @@ func (c *Client) getJSON(ctx context.Context, path string, query url.Values, tok
 		return ErrForbidden
 	case resp.StatusCode == http.StatusNotFound:
 		return ErrNotFound
+	case resp.StatusCode >= http.StatusInternalServerError:
+		return fmt.Errorf("%w: GET %s: status %d", ErrServerError, path, resp.StatusCode)
 	case resp.StatusCode != http.StatusOK:
 		return fmt.Errorf("panda api: GET %s: status %d", path, resp.StatusCode)
 	}

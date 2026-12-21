@@ -7,14 +7,19 @@
 //   - calls the PANDA API as the signed-in user, never with its own rights;
 //   - returns only whitelisted fields, so data the epic keeps out (prices,
 //     order numbers) can't slip through;
-//   - reports "not found" and "no permission" as plain tool errors.
+//   - reports "not found" and "no permission" as plain tool errors;
+//   - answers with a short text summary that says when results were cut off,
+//     followed by the structured result.
 package tools
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"net/url"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/rs/zerolog"
 
 	"panda/mcp/internal/identity"
@@ -73,4 +78,49 @@ func (d Deps) link(path string) string {
 		return ""
 	}
 	return d.WebURL.JoinPath(path).String()
+}
+
+// result returns a tool result whose text is a short summary for the model,
+// followed by the structured output as JSON for clients that read only text.
+// The SDK adds the structured content itself.
+func result(summary string, out any) *mcp.CallToolResult {
+	content := []mcp.Content{&mcp.TextContent{Text: summary}}
+	if data, err := json.Marshal(out); err == nil {
+		content = append(content, &mcp.TextContent{Text: string(data)})
+	}
+	return &mcp.CallToolResult{Content: content}
+}
+
+// plural returns "1 system" or "3 systems".
+func plural(n int, singular, pluralForm string) string {
+	if n == 1 {
+		return fmt.Sprintf("%d %s", n, singular)
+	}
+	return fmt.Sprintf("%d %s", n, pluralForm)
+}
+
+// cappedNote says that a list was cut to the first shown of total entries,
+// and how to see the rest. It is "" when nothing was cut.
+func cappedNote(shown, total int, howToSeeMore string) string {
+	if shown >= total {
+		return ""
+	}
+	note := fmt.Sprintf(" Showing the first %d of %d.", shown, total)
+	if howToSeeMore != "" {
+		note += " " + howToSeeMore
+	}
+	return note
+}
+
+// pageNote describes one page of a paged result.
+func pageNote(shown, total, page, pageSize, nextPage int) string {
+	if total == 0 || shown == 0 {
+		return ""
+	}
+	first := (page-1)*pageSize + 1
+	note := fmt.Sprintf(" Showing %d–%d.", first, first+shown-1)
+	if nextPage > 0 {
+		note += fmt.Sprintf(" Ask for page %d for more.", nextPage)
+	}
+	return note
 }
