@@ -14,7 +14,7 @@ var patchSystemAllowedKeys = map[string]struct{}{
 	"lastUpdateTime": {}, "name": {}, "description": {}, "systemCode": {}, "systemAlias": {},
 	"systemLevel": {}, "systemType": {}, "location": {}, "zone": {}, "importance": {}, "attribute": {},
 	"responsible": {}, "responsibleTeam": {}, "owner": {}, "operators": {}, "maintainedBy": {},
-	"minimalSpareParstCount": {},
+	"minimalSpareParstCount": {}, "isTreeNode": {},
 }
 
 var patchPhysicalItemAllowedKeys = map[string]struct{}{
@@ -160,6 +160,13 @@ func parsePatchSystemPayload(raw map[string]json.RawMessage) (*models.PatchSyste
 	if f.MinimalSpareParstCount, err = parseOptional[float64](raw, "minimalSpareParstCount"); err != nil {
 		return nil, err
 	}
+	if r, ok := raw["isTreeNode"]; ok {
+		var v bool
+		if rawIsNull(r) || json.Unmarshal(r, &v) != nil {
+			return nil, fmt.Errorf("invalid isTreeNode")
+		}
+		f.IsTreeNode = &v
+	}
 	return f, nil
 }
 
@@ -191,7 +198,7 @@ var createSystemAllowedKeys = map[string]struct{}{
 	"parentUid": {}, "name": {}, "description": {}, "systemCode": {}, "systemAlias": {},
 	"systemLevel": {}, "systemType": {}, "location": {}, "zone": {}, "importance": {}, "attribute": {},
 	"responsible": {}, "responsibleTeam": {}, "owner": {}, "operators": {}, "maintainedBy": {},
-	"minimalSpareParstCount": {},
+	"minimalSpareParstCount": {}, "isTreeNode": {},
 }
 
 func parseCreateSystemPayload(raw map[string]json.RawMessage) (*models.CreateSystemFields, error) {

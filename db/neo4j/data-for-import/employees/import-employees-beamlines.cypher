@@ -8,7 +8,7 @@ CALL {
   MATCH(f:Facility{code: "B"}) 
   with line, f, adminUser  
   CREATE (empl:Employee {
-  uid: apoc.create.uuid(),
+  uid: randomUUID(),
   firstName: line.firstname,
   lastName: line.lastname,   
   employeeNumber: line.employeeNumber,

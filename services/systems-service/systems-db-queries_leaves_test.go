@@ -196,3 +196,35 @@ func TestGetSystemLeavesByParentUIDCountQuery_SystemLevelFilterBeforeCategory(t 
 	assert.Contains(t, query.Query, "sys.systemLevel IN $filterSystemLevel")
 	assert.Contains(t, query.Query, "CatalogueCategory{uid:$filterCatalogueCategory}")
 }
+
+// isTreeNode: a flagged system is a tree node even without children, so it is never a leaf.
+
+func TestGetSystemLeavesByParentUIDQuery_ExcludesTreeNodes(t *testing.T) {
+	query := GetSystemLeavesByParentUIDQuery("parent-uid", "FAC", "", nil, nil, nil, false)
+
+	assert.Contains(t, query.Query, "AND coalesce(sys.isTreeNode,false) = false")
+}
+
+func TestGetSystemLeavesByParentUIDCountQuery_ExcludesTreeNodes(t *testing.T) {
+	query := GetSystemLeavesByParentUIDCountQuery("parent-uid", "FAC", "", nil, false)
+
+	assert.Contains(t, query.Query, "AND coalesce(sys.isTreeNode,false) = false")
+}
+
+func TestGetSystemsHasLeafChildrenByUidsQuery_LeafIsNotTreeNode(t *testing.T) {
+	query := GetSystemsHasLeafChildrenByUidsQuery("FAC", []string{"a"})
+
+	assert.Contains(t, query.Query, "coalesce(leaf.isTreeNode,false) = false")
+	assert.Contains(t, query.Query, "NOT (leaf)-[:HAS_SUBSYSTEM]->(:System{deleted:false})")
+}
+
+func TestGetSystemsHierarchyEdgesQuery_TreeNodeFlagOrLiveChildren(t *testing.T) {
+	query := GetSystemsHierarchyEdgesQuery("FAC")
+
+	assert.Contains(t, query.Query, "coalesce(n.isTreeNode,false) = true")
+	assert.Contains(t, query.Query, "(n)-[:HAS_SUBSYSTEM]->(:System{deleted:false})")
+	assert.Contains(t, query.Query, "coalesce(p.isTreeNode,false) = true")
+	assert.Contains(t, query.Query, "(p)-[:HAS_SUBSYSTEM]->(:System{deleted:false})")
+	assert.NotContains(t, query.Query, "(n)-[:HAS_SUBSYSTEM]->()")
+	assert.NotContains(t, query.Query, "(p)-[:HAS_SUBSYSTEM]->()")
+}
