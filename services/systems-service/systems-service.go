@@ -1,6 +1,7 @@
 package systemsService
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"panda/apigateway/config"
@@ -13,11 +14,11 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	"github.com/neo4j/neo4j-go-driver/v4/neo4j"
+	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 )
 
 type SystemsService struct {
-	neo4jDriver *neo4j.Driver
+	neo4jDriver *neo4j.DriverWithContext
 	jwtSecret   string
 }
 
@@ -103,7 +104,7 @@ var (
 )
 
 // Create new security service instance
-func NewSystemsService(settings *config.Config, driver *neo4j.Driver) ISystemsService {
+func NewSystemsService(settings *config.Config, driver *neo4j.DriverWithContext) ISystemsService {
 
 	return &SystemsService{neo4jDriver: driver, jwtSecret: settings.JwtSecret}
 }
@@ -163,7 +164,9 @@ func sortHierarchyRoots(rootUIDs []string, nodesByUID map[string]*models.SystemH
 }
 
 func (svc *SystemsService) GetSystemTypesCodebook(facilityCode string) (result []codebookModels.Codebook, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := GetSystemTypesCodebookQuery(facilityCode)
 	result, err = helpers.GetNeo4jArrayOfNodes[codebookModels.Codebook](session, query)
@@ -172,7 +175,9 @@ func (svc *SystemsService) GetSystemTypesCodebook(facilityCode string) (result [
 }
 
 func (svc *SystemsService) GetSystemImportancesCodebook() (result []codebookModels.Codebook, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := GetSystemImportancesCodebookQuery()
 	result, err = helpers.GetNeo4jArrayOfNodes[codebookModels.Codebook](session, query)
@@ -181,7 +186,9 @@ func (svc *SystemsService) GetSystemImportancesCodebook() (result []codebookMode
 }
 
 func (svc *SystemsService) GetSystemCriticalitiesCodebook() (result []codebookModels.Codebook, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := GetSystemCriticalityCodebookQuery()
 	result, err = helpers.GetNeo4jArrayOfNodes[codebookModels.Codebook](session, query)
@@ -190,7 +197,9 @@ func (svc *SystemsService) GetSystemCriticalitiesCodebook() (result []codebookMo
 }
 
 func (svc *SystemsService) GetItemUsagesCodebook() (result []codebookModels.Codebook, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := GetItemUsagesCodebookQuery()
 	result, err = helpers.GetNeo4jArrayOfNodes[codebookModels.Codebook](session, query)
@@ -199,7 +208,9 @@ func (svc *SystemsService) GetItemUsagesCodebook() (result []codebookModels.Code
 }
 
 func (svc *SystemsService) GetItemConditionsCodebook() (result []codebookModels.Codebook, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := GetItemConditionsCodebookQuery()
 	result, err = helpers.GetNeo4jArrayOfNodes[codebookModels.Codebook](session, query)
@@ -208,7 +219,9 @@ func (svc *SystemsService) GetItemConditionsCodebook() (result []codebookModels.
 }
 
 func (svc *SystemsService) GetLocationAutocompleteCodebook(searchText string, limit int, facilityCode string) (result []codebookModels.Codebook, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := GetLocationsBySearchTextQuery(searchText, limit, facilityCode)
 	result, err = helpers.GetNeo4jArrayOfNodes[codebookModels.Codebook](session, query)
@@ -217,8 +230,10 @@ func (svc *SystemsService) GetLocationAutocompleteCodebook(searchText string, li
 }
 
 func (svc *SystemsService) GetZonesCodebook(facilityCode string, searchString string, filter *[]helpers.Filter) (result []codebookModels.Codebook, err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	onlyRootElements := false
 	if filter != nil {
@@ -246,8 +261,10 @@ func (svc *SystemsService) GetZonesCodebook(facilityCode string, searchString st
 }
 
 func (svc *SystemsService) GetSubSystemsByParentUID(parentUID string, facilityCode string) (result []models.System, err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := GetSubSystemsQuery(parentUID, facilityCode)
 	result, err = helpers.GetNeo4jArrayOfNodes[models.System](session, query)
@@ -256,8 +273,10 @@ func (svc *SystemsService) GetSubSystemsByParentUID(parentUID string, facilityCo
 }
 
 func (svc *SystemsService) GetSystemImageByUid(uid string) (result string, err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := SystemImageByUidQuery(uid)
 	result, err = helpers.GetNeo4jSingleRecordSingleValue[string](session, query)
@@ -266,8 +285,10 @@ func (svc *SystemsService) GetSystemImageByUid(uid string) (result string, err e
 }
 
 func (svc *SystemsService) CreateNewSystem(system *models.System, facilityCode string, userUID string) (uid string, err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 	uid, err = helpers.WriteNeo4jAndReturnSingleValue[string](session, CreateNewSystemQuery(system, facilityCode, userUID))
 
 	if err != nil {
@@ -284,11 +305,12 @@ func (svc *SystemsService) CreateNewSystem(system *models.System, facilityCode s
 }
 
 func (svc *SystemsService) CreateNewSystemFromJira(facilityCode string, userUID string, userRoles []string, request *models.JiraSystemImportRequest) (result string, err error) {
+	ctx := context.Background()
 
 	// check if system code already exists
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
 	exists, err := helpers.GetNeo4jSingleRecordSingleValue[bool](session, checkSystemCodeExistsQuery(request.Code))
-	defer session.Close()
+	defer session.Close(ctx)
 
 	if err != nil {
 		return "", err
@@ -305,6 +327,7 @@ func (svc *SystemsService) CreateNewSystemFromJira(facilityCode string, userUID 
 }
 
 func (svc *SystemsService) DeleteSystemRecursive(uid, userUid string) (err error) {
+	ctx := context.Background()
 
 	outside, err := svc.isOutsideResponsibility(uid, userUid)
 	if err != nil {
@@ -312,7 +335,7 @@ func (svc *SystemsService) DeleteSystemRecursive(uid, userUid string) (err error
 	}
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
-	defer session.Close()
+	defer session.Close(ctx)
 
 	query := DeleteSystemByUidQuery(uid, userUid, outside)
 	err = helpers.WriteNeo4jAndReturnNothing(session, query)
@@ -321,7 +344,9 @@ func (svc *SystemsService) DeleteSystemRecursive(uid, userUid string) (err error
 }
 
 func (svc *SystemsService) GetPhysicalItemsBySystemUidRecursive(systemUid string) (result []models.SystemPhysicalItemInfo, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := GetPhysicalItemsBySystemUidRecursiveQuery(systemUid)
 	result, err = helpers.GetNeo4jArrayOfNodes[models.SystemPhysicalItemInfo](session, query)
@@ -332,7 +357,9 @@ func (svc *SystemsService) GetPhysicalItemsBySystemUidRecursive(systemUid string
 }
 
 func (svc *SystemsService) GetSystemsAutocompleteCodebook(searchText string, limit int, facilityCode string, filter *[]helpers.Filter) (result []codebookModels.Codebook, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	onlyTechnologicalUnits := true
 
@@ -353,8 +380,10 @@ func (svc *SystemsService) GetSystemsAutocompleteCodebook(searchText string, lim
 }
 
 func (svc *SystemsService) GetSystemsWithSearchAndPagination(search string, facilityCode string, pagination *helpers.Pagination, sorting *[]helpers.Sorting, filering *[]helpers.ColumnFilter) (result helpers.PaginationResult[models.System], err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := GetSystemsBySearchTextFullTextQuery(search, facilityCode, pagination, sorting, filering)
 	items, err := helpers.GetNeo4jArrayOfNodes[models.System](session, query)
@@ -366,13 +395,14 @@ func (svc *SystemsService) GetSystemsWithSearchAndPagination(search string, faci
 }
 
 func (svc *SystemsService) GetSystemsHierarchy(facilityCode string) (result []models.SystemHierarchyNode, err error) {
-	session := (*svc.neo4jDriver).NewSession(neo4j.SessionConfig{AccessMode: neo4j.AccessModeRead})
+	ctx := context.Background()
+	session := (*svc.neo4jDriver).NewSession(ctx, neo4j.SessionConfig{AccessMode: neo4j.AccessModeRead})
 	defer func() {
-		_ = session.Close()
+		_ = session.Close(ctx)
 	}()
 
 	query := GetSystemsHierarchyEdgesQuery(facilityCode)
-	rows, err := session.Run(query.Query, query.Parameters)
+	rows, err := session.Run(ctx, query.Query, query.Parameters)
 	if err != nil {
 		return nil, err
 	}
@@ -394,7 +424,7 @@ func (svc *SystemsService) GetSystemsHierarchy(facilityCode string) (result []mo
 		set[childUID] = struct{}{}
 	}
 
-	for rows.Next() {
+	for rows.Next(ctx) {
 		rec := rows.Record()
 
 		uidVal, ok := rec.Get("uid")
@@ -472,11 +502,11 @@ func (svc *SystemsService) GetSystemsHierarchy(facilityCode string) (result []mo
 			uids = append(uids, uid)
 		}
 		leafQuery := GetSystemsHasLeafChildrenByUidsQuery(facilityCode, uids)
-		leafRows, qErr := session.Run(leafQuery.Query, leafQuery.Parameters)
+		leafRows, qErr := session.Run(ctx, leafQuery.Query, leafQuery.Parameters)
 		if qErr != nil {
 			return nil, qErr
 		}
-		for leafRows.Next() {
+		for leafRows.Next(ctx) {
 			rec := leafRows.Record()
 			uidVal, ok := rec.Get(leafQuery.ReturnAlias)
 			if !ok {
@@ -549,7 +579,9 @@ func (svc *SystemsService) GetSystemsHierarchy(facilityCode string) (result []mo
 }
 
 func (svc *SystemsService) GetSystemLeavesByParentUID(parentUID string, facilityCode string, search string, pagination *helpers.Pagination, sorting *[]helpers.Sorting, filtering *[]helpers.ColumnFilter, directOnly bool) (result helpers.PaginationResult[models.System], err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := GetSystemLeavesByParentUIDQuery(parentUID, facilityCode, search, pagination, sorting, filtering, directOnly)
 	items, err := helpers.GetNeo4jArrayOfNodes[models.System](session, query)
@@ -562,7 +594,9 @@ func (svc *SystemsService) GetSystemLeavesByParentUID(parentUID string, facility
 }
 
 func (svc *SystemsService) GetSystemLeavesByParentUIDCount(parentUID string, facilityCode string, search string, filtering *[]helpers.ColumnFilter, directOnly bool) (count int64, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	count, err = helpers.GetNeo4jSingleRecordSingleValue[int64](session, GetSystemLeavesByParentUIDCountQuery(parentUID, facilityCode, search, filtering, directOnly))
 
@@ -710,7 +744,9 @@ func invalidSystemGraphInput(message string) error {
 }
 
 func (svc *SystemsService) GetSystemGraphByUid(uid string, facilityCode string, options models.SystemGraphQueryOptions) (result models.SystemGraphResponse, err error) {
+	ctx := context.Background()
 	session, err := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 	if err != nil {
 		return result, err
 	}
@@ -975,8 +1011,10 @@ func (svc *SystemsService) GetSystemGraphByUid(uid string, facilityCode string, 
 }
 
 func (svc *SystemsService) GetSystemsForRelationship(search string, facilityCode string, pagination *helpers.Pagination, sorting *[]helpers.Sorting, filering *[]helpers.ColumnFilter, systemFromUid string, relationTypeCode string) (result helpers.PaginationResult[models.System], err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := GetSystemsBySearchTextFullTextQuery(search, facilityCode, pagination, sorting, filering)
 	items, err := helpers.GetNeo4jArrayOfNodes[models.System](session, query)
@@ -988,8 +1026,10 @@ func (svc *SystemsService) GetSystemsForRelationship(search string, facilityCode
 }
 
 func (svc *SystemsService) GetSystemRelationships(uid string) (result []models.SystemRelationship, err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := GetSystemRelationshipsQuery(uid)
 	result, err = helpers.GetNeo4jArrayOfNodes[models.SystemRelationship](session, query)
@@ -998,6 +1038,7 @@ func (svc *SystemsService) GetSystemRelationships(uid string) (result []models.S
 }
 
 func (svc *SystemsService) CreateNewSystemRelationship(newRelationship *models.SystemRelationshipRequest, facilityCode string, userUID string) (relId int64, err error) {
+	ctx := context.Background()
 
 	if newRelationship.RelationTypeCode != "IS_SPARE_FOR" {
 		return 0, fmt.Errorf("only IS_SPARE_FOR is supported on this endpoint; use /v1/system/relationships/batch for other types: %w", helpers.ERR_INVALID_INPUT)
@@ -1009,7 +1050,7 @@ func (svc *SystemsService) CreateNewSystemRelationship(newRelationship *models.S
 	}
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
-	defer session.Close()
+	defer session.Close(ctx)
 	relId, err = helpers.WriteNeo4jAndReturnSingleValue[int64](session, CreateNewSystemRelationshipQuery(newRelationship, facilityCode, userUID, outside))
 
 	if err != nil {
@@ -1020,8 +1061,10 @@ func (svc *SystemsService) CreateNewSystemRelationship(newRelationship *models.S
 }
 
 func (svc *SystemsService) GetSystemCode(systemTypeUid, zoneUID, locationUID, parentUID, facilityCode string) (result string, err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	if systemTypeUid == "" {
 		err = errors.New("missing system type")
@@ -1136,7 +1179,7 @@ func invalidSystemCodesInput(message string) error {
 	return fmt.Errorf("%s: %w", message, helpers.ERR_INVALID_INPUT)
 }
 
-func (svc *SystemsService) getSystemCodePrefixAndSerialLength(session neo4j.Session, systemTypeUid, zoneUID, locationUID, facilityCode string) (systemCodePrefix string, serialNumberLength int, err error) {
+func (svc *SystemsService) getSystemCodePrefixAndSerialLength(session neo4j.SessionWithContext, systemTypeUid, zoneUID, locationUID, facilityCode string) (systemCodePrefix string, serialNumberLength int, err error) {
 
 	if systemTypeUid == "" {
 		return "", 0, invalidSystemCodesInput("missing system type")
@@ -1229,8 +1272,10 @@ func (svc *SystemsService) getSystemCodePrefixAndSerialLength(session neo4j.Sess
 }
 
 func (svc *SystemsService) GetSystemsForControlsSystems(facilityCode string, pagination *helpers.Pagination, sorting *[]helpers.Sorting, filering *[]helpers.ColumnFilter) (result helpers.PaginationResult[models.SystemCodesResult], err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := GetSystemsForControlsSystemsQuery(facilityCode, pagination, sorting, filering)
 	items, err := helpers.GetNeo4jArrayOfNodes[models.SystemCodesResult](session, query)
@@ -1242,7 +1287,7 @@ func (svc *SystemsService) GetSystemsForControlsSystems(facilityCode string, pag
 
 // checkZoneHasDefaultParentSystem returns ErrMissingDefaultParentSystem when the zone has no
 // system to create generated systems under. It can be set via PUT /v1/zones/{uid}.
-func (svc *SystemsService) checkZoneHasDefaultParentSystem(session neo4j.Session, zoneUID string, facilityCode string) error {
+func (svc *SystemsService) checkZoneHasDefaultParentSystem(session neo4j.SessionWithContext, zoneUID string, facilityCode string) error {
 	count, err := helpers.GetNeo4jSingleRecordSingleValue[int64](session, CheckZoneHasDefaultParentSystemQuery(zoneUID, facilityCode))
 	if err != nil {
 		// no rows means the zone itself is unknown in this facility, not that it lacks a parent
@@ -1259,12 +1304,14 @@ func (svc *SystemsService) checkZoneHasDefaultParentSystem(session neo4j.Session
 }
 
 func (svc *SystemsService) GetNewSystemCodesPreview(systemTypeUID string, zoneUID string, batch int, facilityCode string) (result []models.SystemCodesResult, err error) {
+	ctx := context.Background()
 
 	if batch <= 0 {
 		return nil, invalidSystemCodesInput("batch must be greater than zero")
 	}
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	prefix, serialLen, err := svc.getSystemCodePrefixAndSerialLength(session, systemTypeUID, zoneUID, "", facilityCode)
 	if err != nil {
@@ -1284,6 +1331,7 @@ func (svc *SystemsService) GetNewSystemCodesPreview(systemTypeUID string, zoneUI
 }
 
 func (svc *SystemsService) SaveNewSystemCodes(request *models.SystemCodesRequest, facilityCode string, userUID string) (result []models.SystemCodesResult, err error) {
+	ctx := context.Background()
 
 	if request == nil || request.SystemType == nil || request.Zone == nil {
 		return nil, invalidSystemCodesInput("systemType and zone are required")
@@ -1293,6 +1341,7 @@ func (svc *SystemsService) SaveNewSystemCodes(request *models.SystemCodesRequest
 	}
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	prefix, serialLen, err := svc.getSystemCodePrefixAndSerialLength(session, request.SystemType.UID, request.Zone.UID, "", facilityCode)
 	if err != nil {
@@ -1329,8 +1378,10 @@ const SYSTEM_CODE_GENERATE_SYSTEM_TYPE_CODE = "{STC}"
 const SYSTEM_CODE_GENERATE_SERIAL_PREFIX = "{serial("
 
 func (svc *SystemsService) GetPhysicalItemProperties(physicalItemUid string) (result []models.PhysicalItemDetail, err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := GetPhysicalItemPropertiesQuery(physicalItemUid)
 	result, err = helpers.GetNeo4jArrayOfNodes[models.PhysicalItemDetail](session, query)
@@ -1341,8 +1392,10 @@ func (svc *SystemsService) GetPhysicalItemProperties(physicalItemUid string) (re
 }
 
 func (svc *SystemsService) UpdatePhysicalItemProperties(physicalItemUid string, details []models.PhysicalItemDetail, userUID string) (err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	err = helpers.WriteNeo4jAndReturnNothing(session, UpdatePhysicalItemDetailsQuery(physicalItemUid, details, userUID))
 
@@ -1350,8 +1403,10 @@ func (svc *SystemsService) UpdatePhysicalItemProperties(physicalItemUid string, 
 }
 
 func (svc *SystemsService) GetSystemHistory(uid string) (result []models.SystemHistory, err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := GetSystemHistoryQuery(uid)
 	result, err = helpers.GetNeo4jArrayOfNodes[models.SystemHistory](session, query)
@@ -1362,7 +1417,9 @@ func (svc *SystemsService) GetSystemHistory(uid string) (result []models.SystemH
 }
 
 func (svc *SystemsService) GetSystemTypeGroups(facilityCode string) (result []codebookModels.Codebook, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := GetSystemTypeGroupsQuery(facilityCode)
 	result, err = helpers.GetNeo4jArrayOfNodes[codebookModels.Codebook](session, query)
@@ -1373,7 +1430,9 @@ func (svc *SystemsService) GetSystemTypeGroups(facilityCode string) (result []co
 }
 
 func (svc *SystemsService) GetSystemTypeGroupsTree(facilityCode string, search string) (result []models.SystemTypeGroupTreeItem, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := GetSystemTypeGroupsTreeQuery(facilityCode, search)
 	result, err = helpers.GetNeo4jArrayOfNodes[models.SystemTypeGroupTreeItem](session, query)
@@ -1384,7 +1443,9 @@ func (svc *SystemsService) GetSystemTypeGroupsTree(facilityCode string, search s
 }
 
 func (svc *SystemsService) GetSystemTypesBySystemTypeGroup(systemTypeGroupUid, facilityCode string) (result []models.SystemType, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := GetSystemTypesBySystemTypeGroupQuery(systemTypeGroupUid, facilityCode)
 	result, err = helpers.GetNeo4jArrayOfNodes[models.SystemType](session, query)
@@ -1395,7 +1456,9 @@ func (svc *SystemsService) GetSystemTypesBySystemTypeGroup(systemTypeGroupUid, f
 }
 
 func (svc *SystemsService) DeleteSystemTypeGroup(systemTypeGroupUid string) (err error, relatedNodeLabels []helpers.RelatedNodeLabelAmount) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	relatedLabels, err := helpers.GetNeo4jArrayOfNodes[helpers.RelatedNodeLabelAmount](session, GetSystemTypeGroupRelatedNodeLabelsCountQuery(systemTypeGroupUid))
 
@@ -1413,7 +1476,9 @@ func (svc *SystemsService) DeleteSystemTypeGroup(systemTypeGroupUid string) (err
 }
 
 func (svc *SystemsService) DeleteSystemType(systemTypeUid string) (err error, relatedNodeLabels []helpers.RelatedNodeLabelAmount) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	relatedLabels, err := helpers.GetNeo4jArrayOfNodes[helpers.RelatedNodeLabelAmount](session, GetSystemTypeRelatedNodeLabelsCountQuery(systemTypeUid))
 
@@ -1431,7 +1496,9 @@ func (svc *SystemsService) DeleteSystemType(systemTypeUid string) (err error, re
 }
 
 func (svc *SystemsService) CreateSystemTypeGroup(systemTypeGroup *codebookModels.Codebook, facilityCode, userUID string) (err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	err = helpers.WriteNeo4jAndReturnNothing(session, CreateSystemTypeGroupQuery(systemTypeGroup, facilityCode, userUID))
 
@@ -1439,7 +1506,9 @@ func (svc *SystemsService) CreateSystemTypeGroup(systemTypeGroup *codebookModels
 }
 
 func (svc *SystemsService) UpdateSystemTypeGroup(systemTypeGroup *codebookModels.Codebook, userUID string) (err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	err = helpers.WriteNeo4jAndReturnNothing(session, UpdateSystemTypeGroupQuery(systemTypeGroup, userUID))
 
@@ -1447,7 +1516,9 @@ func (svc *SystemsService) UpdateSystemTypeGroup(systemTypeGroup *codebookModels
 }
 
 func (svc *SystemsService) CreateSystemType(systemType *models.SystemType, facilityCode, userUID, systemTypeGroupUID string) (err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	err = helpers.WriteNeo4jAndReturnNothing(session, CreateSystemTypeQuery(systemType, facilityCode, userUID, systemTypeGroupUID))
 
@@ -1455,7 +1526,9 @@ func (svc *SystemsService) CreateSystemType(systemType *models.SystemType, facil
 }
 
 func (svc *SystemsService) UpdateSystemType(systemType *models.SystemType, facilityCode, userUID string) (err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	err = helpers.WriteNeo4jAndReturnNothing(session, UpdateSystemTypeQuery(systemType, facilityCode, userUID))
 
@@ -1463,15 +1536,19 @@ func (svc *SystemsService) UpdateSystemType(systemType *models.SystemType, facil
 }
 
 func (svc *SystemsService) GetSystemByEun(eun string) (result models.System, err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 	result, err = helpers.GetNeo4jSingleRecordAndMapToStruct[models.System](session, GetSystemByEunQuery(eun))
 
 	return result, err
 }
 
 func (svc *SystemsService) GetSystemAttributesCodebook(facilityCode string) (result []codebookModels.Codebook, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := GetSystemAttributesCodebookQuery(facilityCode)
 	result, err = helpers.GetNeo4jArrayOfNodes[codebookModels.Codebook](session, query)
@@ -1482,7 +1559,9 @@ func (svc *SystemsService) GetSystemAttributesCodebook(facilityCode string) (res
 }
 
 func (svc *SystemsService) GetEuns(facilityCode string) (result []models.EUN, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := GetEunsQuery(facilityCode)
 	result, err = helpers.GetNeo4jArrayOfNodes[models.EUN](session, query)
@@ -1493,7 +1572,9 @@ func (svc *SystemsService) GetEuns(facilityCode string) (result []models.EUN, er
 }
 
 func (svc *SystemsService) SyncSystemLocationByEUNs(euns []models.EunLocation, userUID string) (errs []error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	for _, eun := range euns {
 		err := helpers.WriteNeo4jAndReturnNothing(session, SyncSystemLocationByEUNQuery(eun.EUN, eun.LocationUID, userUID))
@@ -1507,7 +1588,9 @@ func (svc *SystemsService) SyncSystemLocationByEUNs(euns []models.EunLocation, u
 }
 
 func (svc *SystemsService) GetAllLocationsFlat(facilityCode string) (result []codebookModels.Codebook, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := GetAllLocationsFlatQuery(facilityCode)
 	result, err = helpers.GetNeo4jArrayOfNodes[codebookModels.Codebook](session, query)
@@ -1518,7 +1601,9 @@ func (svc *SystemsService) GetAllLocationsFlat(facilityCode string) (result []co
 }
 
 func (svc *SystemsService) GetAllSystemTypes() (result []codebookModels.Codebook, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := GetAllSystemTypesQuery()
 	result, err = helpers.GetNeo4jArrayOfNodes[codebookModels.Codebook](session, query)
@@ -1529,7 +1614,9 @@ func (svc *SystemsService) GetAllSystemTypes() (result []codebookModels.Codebook
 }
 
 func (svc *SystemsService) GetAllZones(facilityCode string) (result []codebookModels.Codebook, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := GetAllZonesQuery(facilityCode)
 	result, err = helpers.GetNeo4jArrayOfNodes[codebookModels.Codebook](session, query)
@@ -1540,8 +1627,10 @@ func (svc *SystemsService) GetAllZones(facilityCode string) (result []codebookMo
 }
 
 func (svc *SystemsService) CreateNewSystemCode(parentUID, systemTypeUID, zoneUID, facilityCode, userUID string) (result models.System, err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	if parentUID == "" {
 		err = errors.New("missing parent")
@@ -1568,8 +1657,10 @@ func (svc *SystemsService) CreateNewSystemCode(parentUID, systemTypeUID, zoneUID
 }
 
 func (svc *SystemsService) RecalculateSpareParts() (err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	err = helpers.WriteNeo4jAndReturnNothing(session, RecalculateSparePartsCoverageCoeficientQuery())
 
@@ -1596,6 +1687,7 @@ func (svc *SystemsService) RecalculateSpareParts() (err error) {
 }
 
 func (svc *SystemsService) CreateBatchRelationships(request *models.BatchRelationshipRequest, facilityCode, userUID string) (models.BatchRelationshipResponse, error) {
+	ctx := context.Background()
 	var response models.BatchRelationshipResponse
 
 	// validate relationship type
@@ -1618,6 +1710,7 @@ func (svc *SystemsService) CreateBatchRelationships(request *models.BatchRelatio
 	}
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	// validate all UIDs exist - deduplicate
 	uidSet := make(map[string]bool)
@@ -1706,8 +1799,10 @@ func (svc *SystemsService) CreateBatchRelationships(request *models.BatchRelatio
 }
 
 func (svc *SystemsService) GetSystemsByUids(uids []string) (result []models.System, err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	query := GetSystemsByUidsQuery(uids)
 	result, err = helpers.GetNeo4jArrayOfNodes[models.System](session, query)
@@ -1818,8 +1913,10 @@ func collectUids(trees []models.SystemTreeUid) []string {
 }
 
 func (svc *SystemsService) MovePhysicalItem(movement *models.PhysicalItemMovement, userUID, facilityCode string) (destinationSystemUid string, err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	err = ValidatePhysicalItemMovement(movement)
 
@@ -1870,8 +1967,10 @@ func ValidatePhysicalItemMovement(movement *models.PhysicalItemMovement) error {
 }
 
 func (svc *SystemsService) ReplacePhysicalItems(movement *models.PhysicalItemMovement, userUID, facilityCode string) (destinationSystemUid string, err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	err = ValidatePhysicalItemReplacement(movement)
 
@@ -1922,8 +2021,10 @@ func ValidatePhysicalItemReplacement(movement *models.PhysicalItemMovement) erro
 }
 
 func (svc *SystemsService) MoveSystems(movement *models.SystemsMovement, userUID string) (destinationSystemUid string, err error) {
+	ctx := context.Background()
 
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	err = ValidateSystemsMovement(movement)
 
@@ -1956,7 +2057,9 @@ func ValidateSystemsMovement(movement *models.SystemsMovement) error {
 }
 
 func (svc *SystemsService) CopySystem(request *models.SystemCopyRequest, facilityCode string, userUID string) (createdRootUids []string, err error) {
+	ctx := context.Background()
 	session, _ := helpers.NewNeo4jSession(*svc.neo4jDriver)
+	defer session.Close(ctx)
 
 	err = ValidateSystemCopyRequest(request)
 	if err != nil {
@@ -2013,11 +2116,12 @@ func ValidateSystemCopyRequest(request *models.SystemCopyRequest) error {
 }
 
 func (svc *SystemsService) AssignSpareItem(request models.AssignSpareRequest, userUID string) (models.AssignSpareResponse, error) {
+	ctx := context.Background()
 	session, err := helpers.NewNeo4jSession(*svc.neo4jDriver)
 	if err != nil {
 		return models.AssignSpareResponse{}, err
 	}
-	defer session.Close()
+	defer session.Close(ctx)
 
 	var response models.AssignSpareResponse
 	response.UpdatedSystemUid = request.SystemUid
@@ -2029,14 +2133,14 @@ func (svc *SystemsService) AssignSpareItem(request models.AssignSpareRequest, us
         RETURN s.uid as systemUid, count(currentItem) as itemCount, collect(currentItem.uid) as currentItems
     `
 
-	result, err := session.Run(validateSystemQuery, map[string]interface{}{
+	result, err := session.Run(ctx, validateSystemQuery, map[string]interface{}{
 		"systemUid": request.SystemUid,
 	})
 	if err != nil {
 		return response, err
 	}
 
-	record, err := result.Single()
+	record, err := result.Single(ctx)
 	if err != nil {
 		return response, errors.New("system not found")
 	}
@@ -2060,7 +2164,7 @@ func (svc *SystemsService) AssignSpareItem(request models.AssignSpareRequest, us
         RETURN spareItem.uid as spareUid, spareSystem.uid as spareSystemUid
     `
 
-	result, err = session.Run(validateSpareQuery, map[string]interface{}{
+	result, err = session.Run(ctx, validateSpareQuery, map[string]interface{}{
 		"spareItemUid": request.SpareItemUid,
 		"systemUid":    request.SystemUid,
 	})
@@ -2068,7 +2172,7 @@ func (svc *SystemsService) AssignSpareItem(request models.AssignSpareRequest, us
 		return response, err
 	}
 
-	if !result.Next() {
+	if !result.Next(ctx) {
 		return response, errors.New("spare item does not have IS_SPARE_FOR relationship with target system")
 	}
 
@@ -2086,10 +2190,10 @@ func (svc *SystemsService) AssignSpareItem(request models.AssignSpareRequest, us
 			OPTIONAL MATCH (item)-[:HAS_ITEM_USAGE]->(usage:ItemUsage)
 			RETURN usage.code as usageCode
 		`
-		usageResult, err := session.Run(getCurrentItemUsageQuery, map[string]interface{}{
+		usageResult, err := session.Run(ctx, getCurrentItemUsageQuery, map[string]interface{}{
 			"itemUid": currentItemUid,
 		})
-		if err == nil && usageResult.Next() {
+		if err == nil && usageResult.Next(ctx) {
 			usageRecord := usageResult.Record()
 			if usageRecord.Values[0] != nil {
 				currentItemUsageCode = usageRecord.Values[0].(string)
@@ -2297,9 +2401,10 @@ func (svc *SystemsService) AssignSpareItem(request models.AssignSpareRequest, us
 
 // GetSystemSparePartsDetail returns comprehensive system and physical item information with all spare relations
 func (s *SystemsService) GetSystemSparePartsDetail(systemId string, facilityCode string) (result models.SystemSparePartsDetail, err error) {
+	ctx := context.Background()
 	driver := *s.neo4jDriver
-	session := driver.NewSession(neo4j.SessionConfig{AccessMode: neo4j.AccessModeRead})
-	defer session.Close()
+	session := driver.NewSession(ctx, neo4j.SessionConfig{AccessMode: neo4j.AccessModeRead})
+	defer session.Close(ctx)
 
 	// Execute multiple queries to avoid nested aggregations
 	// Query 1: Get basic system information
@@ -2376,7 +2481,7 @@ func (s *SystemsService) GetSystemSparePartsDetail(systemId string, facilityCode
 		} AS result
 	`
 
-	systemResult, err := session.Run(systemQuery, map[string]interface{}{
+	systemResult, err := session.Run(ctx, systemQuery, map[string]interface{}{
 		"systemId":     systemId,
 		"facilityCode": facilityCode,
 	})
@@ -2386,7 +2491,7 @@ func (s *SystemsService) GetSystemSparePartsDetail(systemId string, facilityCode
 	}
 
 	var basicInfo map[string]interface{}
-	if systemResult.Next() {
+	if systemResult.Next(ctx) {
 		record := systemResult.Record()
 		if resultValue, ok := record.Get("result"); ok {
 			basicInfo = resultValue.(map[string]interface{})
@@ -2402,7 +2507,7 @@ func (s *SystemsService) GetSystemSparePartsDetail(systemId string, facilityCode
 		}) AS systemAttributes
 	`
 
-	attrResult, err := session.Run(attributesQuery, map[string]interface{}{
+	attrResult, err := session.Run(ctx, attributesQuery, map[string]interface{}{
 		"systemId": systemId,
 	})
 	if err != nil {
@@ -2411,7 +2516,7 @@ func (s *SystemsService) GetSystemSparePartsDetail(systemId string, facilityCode
 	}
 
 	var systemAttributes []interface{}
-	if attrResult.Next() {
+	if attrResult.Next(ctx) {
 		record := attrResult.Record()
 		if attrs, ok := record.Get("systemAttributes"); ok {
 			systemAttributes = attrs.([]interface{})
@@ -2472,7 +2577,7 @@ func (s *SystemsService) GetSystemSparePartsDetail(systemId string, facilityCode
 		}) AS physicalItems
 	`
 
-	itemsResult, err := session.Run(itemsQuery, map[string]interface{}{
+	itemsResult, err := session.Run(ctx, itemsQuery, map[string]interface{}{
 		"systemId": systemId,
 	})
 	if err != nil {
@@ -2481,7 +2586,7 @@ func (s *SystemsService) GetSystemSparePartsDetail(systemId string, facilityCode
 	}
 
 	var physicalItems []interface{}
-	if itemsResult.Next() {
+	if itemsResult.Next(ctx) {
 		record := itemsResult.Record()
 		if items, ok := record.Get("physicalItems"); ok {
 			physicalItems = items.([]interface{})
@@ -2516,7 +2621,7 @@ func (s *SystemsService) GetSystemSparePartsDetail(systemId string, facilityCode
 		}) AS spareSystems
 	`
 
-	spareSystemsResult, err := session.Run(spareSystemsQuery, map[string]interface{}{
+	spareSystemsResult, err := session.Run(ctx, spareSystemsQuery, map[string]interface{}{
 		"systemId": systemId,
 	})
 	if err != nil {
@@ -2525,7 +2630,7 @@ func (s *SystemsService) GetSystemSparePartsDetail(systemId string, facilityCode
 	}
 
 	var spareSystems []interface{}
-	if spareSystemsResult.Next() {
+	if spareSystemsResult.Next(ctx) {
 		record := spareSystemsResult.Record()
 		if systems, ok := record.Get("spareSystems"); ok {
 			spareSystems = systems.([]interface{})
@@ -2544,7 +2649,7 @@ func (s *SystemsService) GetSystemSparePartsDetail(systemId string, facilityCode
 		}) AS parentSystems
 	`
 
-	parentSystemsResult, err := session.Run(parentSystemsQuery, map[string]interface{}{
+	parentSystemsResult, err := session.Run(ctx, parentSystemsQuery, map[string]interface{}{
 		"systemId": systemId,
 	})
 	if err != nil {
@@ -2553,7 +2658,7 @@ func (s *SystemsService) GetSystemSparePartsDetail(systemId string, facilityCode
 	}
 
 	var parentSystems []interface{}
-	if parentSystemsResult.Next() {
+	if parentSystemsResult.Next(ctx) {
 		record := parentSystemsResult.Record()
 		if systems, ok := record.Get("parentSystems"); ok {
 			parentSystems = systems.([]interface{})

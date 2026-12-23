@@ -23,7 +23,8 @@ func CanEditSystemQuery(systemUID, userUID string) helpers.DatabaseQuery {
 				MATCH (sys:System{uid:$systemUID, deleted:false})
 				OPTIONAL MATCH ancestorPath = (ancestor:System)-[:HAS_SUBSYSTEM*1..50]->(sys)
 				WHERE all(n IN nodes(ancestorPath) WHERE n.deleted = false)
-				WITH isAdmin, hasEdit, [sys] + collect(DISTINCT ancestor) AS chain
+				WITH isAdmin, hasEdit, sys, collect(DISTINCT ancestor) AS ancestors
+				WITH isAdmin, hasEdit, [sys] + ancestors AS chain
 				UNWIND chain AS s
 				OPTIONAL MATCH (s)-[:HAS_RESPONSIBLE]->(:Employee)-[:HAS_USER]->(ru:User)
 				OPTIONAL MATCH (s)-[:HAS_RESPONSIBLE_TEAM]->(:Team)<-[:BELONGS_TO_TEAM]-(tu:User)
